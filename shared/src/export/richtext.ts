@@ -20,7 +20,7 @@
  *
  * Hyperlink `href`s are preserved — a link is a reference, not a fetched resource.
  */
-import type MarkdownIt from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
 import type { FlavorProfile, RenderSettings } from '../bridge/host-contract'
 import { createMarkdownIt } from '../core/markdownit'
 import { applyMath } from '../math/katex-prerender'

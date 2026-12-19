@@ -95,7 +95,10 @@ for (const key of [...visited].sort()) {
     name: metadata.name,
     version: metadata.version,
     declaredLicense: metadata.license ?? packages[key].license ?? 'UNDECLARED',
-    text,
+    // Mermaid also bundles code not represented in the npm dependency graph.
+    text: metadata.name === 'mermaid'
+      ? text + '\n\n' + (await readFile(join(packageDir, 'THIRD_PARTY_NOTICES'), 'utf8')).trim()
+      : text,
   })
 }
 

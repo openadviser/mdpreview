@@ -1,6 +1,4 @@
-import type MarkdownIt from 'markdown-it'
-import type StateCore from 'markdown-it/lib/rules_core/state_core.mjs'
-import type Token from 'markdown-it/lib/token.mjs'
+import type { MarkdownIt, StateCore, Token } from 'markdown-it'
 
 /** `[!type]` optional fold marker (`+`/`-`) and an optional same-line title. */
 const CALLOUT_RE = /^\s*\[!([^\]\n]+)\]([+-]?)[ \t]*(.*)$/

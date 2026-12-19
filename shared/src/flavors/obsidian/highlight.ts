@@ -1,6 +1,4 @@
-import type MarkdownIt from 'markdown-it'
-import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
-import type { Delimiter } from 'markdown-it/lib/rules_inline/state_inline.mjs'
+import type { MarkdownIt, StateInline, Delimiter } from 'markdown-it'
 
 const MARKER = 0x3d // '='
 

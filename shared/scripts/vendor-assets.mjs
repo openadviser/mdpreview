@@ -3,7 +3,7 @@
 //
 //   themes/katex.min.css        — KaTeX stylesheet (references fonts/ relatively)
 //   themes/fonts/*.woff2        — KaTeX webfonts (so the relative url(fonts/...) resolves)
-//   assets/mermaid.min.js       — Mermaid v11 UMD, loaded by the host ONLY when a render
+//   assets/mermaid.min.js       — Mermaid browser script, loaded by the host ONLY when a render
 //                                 reports needsMermaid (kept out of the renderer bundle).
 //
 // Missing runtime assets are a release failure: the build must never silently
@@ -42,7 +42,7 @@ if (await exists(katexCss)) {
   throw new Error('node_modules/katex/dist not found — run `npm ci` before building')
 }
 
-// --- Mermaid v11 UMD ---------------------------------------------------------
+// --- Mermaid browser script --------------------------------------------------
 const assetsOut = join(ROOT, 'assets')
 await mkdir(assetsOut, { recursive: true })
 const mermaidSrc = join(NM, 'mermaid/dist/mermaid.min.js')

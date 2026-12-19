@@ -1,5 +1,4 @@
-import type MarkdownIt from 'markdown-it'
-import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
+import type { MarkdownIt, StateInline } from 'markdown-it'
 import { transclusionPlaceholder } from './blockref'
 
 /** Extensions treated as embeddable images for `![[file]]`. */

@@ -3,7 +3,7 @@
  *
  * Pure: no DOM, no window, no network — runs identically in WKWebView and JSC.
  * A leading `--- … ---` YAML block is split off and parsed with js-yaml using a
- * SAFE schema (JSON_SCHEMA — no `!!js/*`, no implicit `!!timestamp` Date objects),
+ * safe schema (CORE_SCHEMA — no `!!js/*`, no implicit `!!timestamp` Date objects),
  * then normalized into a bounded, JSON-safe tree (R14): anchors/aliases that form
  * cycles are broken, depth / key-count / array-length / scalar-length are capped,
  * Dates collapse to ISO strings, and any value JSC's bridge can't serialize is
@@ -11,7 +11,7 @@
  * `properties: null` (the safer default, §4.2 — never reinterpret an ambiguous
  * leading `---` as an `<hr>` here).
  */
-import yaml from 'js-yaml'
+import { CORE_SCHEMA, load } from 'js-yaml'
 import type { FrontmatterMode } from '../bridge/host-contract'
 
 export interface FrontmatterSplit {
@@ -103,8 +103,10 @@ export function splitFrontmatter(src: string): FrontmatterSplit {
 
   let parsed: unknown
   try {
-    // SAFE schema: JSON types only — no `!!js/function`, no implicit Date timestamps.
-    parsed = yaml.load(yamlText, { schema: yaml.JSON_SCHEMA })
+    // Keep the opening document marker: js-yaml 5 rejects an empty stream,
+    // but an explicitly empty (or comment-only) document still parses as null.
+    // Core retains YAML scalars like ~ and .inf without enabling timestamps.
+    parsed = load('---\n' + yamlText, { schema: CORE_SCHEMA })
   } catch {
     // Malformed YAML — leave the document body unchanged (§4.6).
     return { body: src, properties: null, raw: '', bodyStartLine: 0 }

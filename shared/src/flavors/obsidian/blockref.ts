@@ -1,5 +1,4 @@
-import type MarkdownIt from 'markdown-it'
-import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
+import type { MarkdownIt, StateInline } from 'markdown-it'
 
 /** Trailing block-id marker: `^abc123` (must start alphanumeric). */
 const BLOCK_ID_RE = /^\^([A-Za-z0-9][\w-]*)/

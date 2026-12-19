@@ -26,17 +26,10 @@
  *   `\[…\]`   display     (inline on a line, or a multi-line block)
  *   ```math   display     (fenced block)
  */
-import MarkdownIt from 'markdown-it'
+import type { MarkdownIt, StateBlock, StateInline } from 'markdown-it'
 import katex from 'katex'
 import type { KatexOptions } from 'katex'
 import type { RenderSettings } from '../bridge/host-contract'
-
-// Derive the rule-state types from markdown-it's public ruler API so we avoid
-// coupling to the package's internal type-definition file paths.
-type InlineRuleFn = Parameters<MarkdownIt['inline']['ruler']['before']>[2]
-type BlockRuleFn = Parameters<MarkdownIt['block']['ruler']['before']>[2]
-type StateInline = Parameters<InlineRuleFn>[0]
-type StateBlock = Parameters<BlockRuleFn>[0]
 
 const CH_DOLLAR = 0x24
 const CH_BACKSLASH = 0x5c

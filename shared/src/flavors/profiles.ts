@@ -9,7 +9,7 @@
  * construction (it needs the per-render {@link RenderSettings}). Mermaid is a
  * fence transform handled in {@link createMarkdownIt}, not a profile plugin.
  */
-import type MarkdownIt from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
 import type { FlavorProfile } from '../bridge/host-contract'
 import { applyGfm, disableGfm } from './gfm'
 import callouts from './obsidian/callouts'

@@ -21,7 +21,7 @@ With the GFM toggle off, as with the **CommonMark Strict** preset, GFM syntax is
 
 ## Base syntax (always on)
 
-The parser is markdown-it 14 with these options:
+The parser is markdown-it 15 with these options:
 
 | Option | Value | Effect |
 |---|---|---|
@@ -192,7 +192,7 @@ flowchart LR
 ````
 
 - A fence whose info string starts with `mermaid` renders as a diagram when **Diagrams (Mermaid)** is on.
-- Diagrams are drawn by the bundled Mermaid 11.17.2 with `securityLevel: 'strict'`.
+- Diagrams are drawn by the bundled Mermaid 12 with `securityLevel: 'strict'`.
 - The Mermaid theme is `default` in light appearance and `dark` in dark appearance.
 - The Mermaid script loads only for documents that contain at least one diagram.
 - With the toggle off, the fence is an ordinary code block.
@@ -245,7 +245,7 @@ tags: [draft, ideas]
 ```
 
 - The opening and closing lines are `---`, optionally followed by spaces or tabs. LF and CRLF line endings are accepted.
-- The block is parsed as YAML with the JSON schema: no custom tags, and dates stay strings.
+- The block uses the YAML core schema: dates stay strings, `~` means null, and custom tags are not supported.
 - If the YAML is malformed, or its top level is not a mapping, the block is not treated as frontmatter and renders as ordinary Markdown.
 - An empty block (`---` followed by `---`) is removed and shows nothing.
 - A `---` later in the document is a thematic break or a setext heading underline.
