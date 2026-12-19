@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mdpreview — dev harness</title>
+  <!--
+    DEV-ONLY harness. Served from dist/web/ by `npm run dev` so the viewer's relative
+    loads (renderer.bundle.js, assets/mermaid.min.js, themes/*.css) resolve exactly as
+    inside the appex. This drives the REAL viewer (window.mdpreview.renderDocument) — the
+    same code the Quick Look extension runs — minus the native host, which we stub below.
+    It is NOT shipped and has no production CSP (the real CSP lives in preview.html).
+  -->
+  <link rel="stylesheet" href="themes/base.css">
+  <style>
+    body { margin: 0; font: 14px -apple-system, system-ui, sans-serif; }
+    #devbar { position: sticky; top: 0; z-index: 10; display: flex; gap: .6rem; align-items: center;
+      padding: .45rem .8rem; background: #00000010; border-bottom: 1px solid #00000020; }
+    #devbar .sp { flex: 1; }
+    #devbar button, #devbar select { font: inherit; padding: .2rem .5rem; }
+    #mdpreview-root { padding: 1.5rem; max-width: 980px; margin: 0 auto; }
+    html.appearance-dark { background: #0d1117; color: #e6edf3; }
+  </style>
+</head>
+<body>
+  <div id="devbar">
+    <strong>mdpreview dev harness</strong>
+    <button id="t-preview" type="button">Preview</button>
+    <button id="t-source" type="button">Source</button>
+    <span class="sp"></span>
+    <label>theme
+      <select id="theme"><option value="github">github</option><option value="typeset">typeset</option></select>
+    </label>
+    <label>appearance
+      <select id="appearance"><option value="light">light</option><option value="dark">dark</option></select>
+    </label>
+  </div>
+
+  <!-- These two ids are what the viewer looks for (same as preview.html). -->
+  <header id="mdpreview-toolbar" hidden></header>
+  <main id="mdpreview-root" aria-live="polite"></main>
+
+  <!-- Sample doc as raw text so we don't fight backtick/escape rules. -->
+  <script type="text/markdown" id="sample">
+---
+title: mdpreview demo
+tags: [demo, markdown]
+date: 2026-06-27
+---
+
+# mdpreview demo
+
+A **GitHub-flavored** + *Obsidian* render, fully offline. It cost $5 and then $10
+(currency — not math), while inline math like $E = mc^2$ renders via KaTeX.
+
+> [!warning] Obsidian callout
+> Callouts render as styled cards. Here is a ==highlight==, a #tag, and a [[Wikilink]].
+
+## Table & task list
+
+| Feature | Status |
+|---|---|
+| GFM tables | ✅ |
+| Task lists | below |
+
+- [x] callouts, highlights, tags, wikilinks
+- [x] KaTeX math (with the $-currency guard)
+- [ ] your feedback
+
+~~strikethrough~~ and a footnote.[^1]
+
+[^1]: Footnotes are supported.
+
+## Code (generation-time highlight)
+
+```swift
+func greet(_ name: String) -> String { "Hello, \(name)!" }
+```
+
+## Math block
+
+$$\int_0^1 x^2\,dx = \tfrac{1}{3}$$
+
+## Mermaid (injected only because a diagram exists)
+
+```mermaid
+flowchart LR
+  A[Finder] -- Space --> B(Quick Look)
+  B --> C{mdpreview}
+  C --> D[rendered preview]
+```
+  </script>
+
+  <!-- Dev-only host stub. The native app provides window.webkit.messageHandlers.mdHost. -->
+  <script>
+    window.webkit = { messageHandlers: { mdHost: { postMessage: function (m) {
+      try {
+        var msg = (typeof m === 'string') ? JSON.parse(m) : m;
+        if (msg && msg.type === 'openURL' && msg.url) window.open(msg.url, '_blank', 'noopener');
+        console.log('[mdHost]', msg);
+      } catch (e) { console.log('[mdHost raw]', m); }
+    } } } };
+  </script>
+
+  <!-- The real always-loaded viewer (it self-inits and sets window.mdpreview). -->
+  <script src="viewer.bundle.js"></script>
+
+  <!-- Dev driver: build a RenderRequest and drive the real viewer API. -->
+  <script>
+    function currentRequest() {
+      var appearance = document.getElementById('appearance').value;
+      return {
+        schemaVersion: 2,
+        markdown: document.getElementById('sample').textContent,
+        preRendered: null,
+        inputTruncated: false,
+        view: { interaction: 'reading', surface: 'rendered' },
+        capabilities: { editing: false, export: false, webToolbar: true },
+        documentRevision: 0,
+        appearance: appearance,
+        flavorProfile: { gfm: true, obsidian: true, math: true, mermaid: true, preset: 'smart-superset' },
+        theme: { id: document.getElementById('theme').value, customCss: '' },
+        settings: { frontmatter: 'table', mathDelimiters: ['$', '$$', '\\(', '\\[', '```math'] },
+        mermaidTheme: appearance === 'dark' ? 'dark' : 'default',
+        renderToken: 'dev-harness-token-000001',
+        assetMap: {}
+      };
+    }
+    function render() { if (window.mdpreview) window.mdpreview.renderDocument(currentRequest()); }
+    window.addEventListener('load', function () {
+      document.getElementById('t-preview').onclick = function () { window.mdpreview.setMode({ interaction: 'reading', surface: 'rendered' }); };
+      document.getElementById('t-source').onclick = function () { window.mdpreview.setMode({ interaction: 'reading', surface: 'source' }); };
+      document.getElementById('theme').onchange = render; // re-render to swap theme + re-run mermaid
+      document.getElementById('appearance').onchange = function () {
+        window.mdpreview.setAppearance(document.getElementById('appearance').value);
+      };
+      render();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    Strict, offline CSP (R2-A). style-src includes 'self' so bundled stylesheet files
+    (themes, katex.css, highlight styles) load; 'unsafe-inline' covers injected custom CSS.
+    img-src allows data: + the custom asset scheme. No network of any kind.
+  -->
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; img-src data: mdpreview-asset:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="themes/base.css">
+  <!-- Print/PDF-export rules only (media-gated); the on-screen preview never sees them. -->
+  <link rel="stylesheet" href="themes/print.css" media="print">
+  <title>MD Preview</title>
+</head>
+<body>
+  <header id="mdpreview-toolbar" hidden></header>
+  <!-- aria-live is rescoped by the viewer: "off" during edit-driven re-renders,
+       "polite" for reading-mode renders. tabindex="-1" lets a post-commit remount
+       return keyboard focus here instead of dropping it to <body> (M3 a11y). -->
+  <main id="mdpreview-root" aria-live="polite" tabindex="-1"></main>
+  <!-- Edit-outcome announcements (plan A1 a11y): fed by the ADVISORY
+       notifyEditOutcome channel (rejected/duplicate/failed commits). Lives
+       OUTSIDE #mdpreview-root so pane remounts/patches can never destroy the
+       live region mid-announcement, and outside any export capture so it never
+       needs stripping. Visually hidden (base.css .mdpreview-visually-hidden),
+       never display:none — hidden regions do not announce. -->
+  <div id="mdpreview-status" class="mdpreview-visually-hidden" role="status" aria-live="polite"></div>
+  <!--
+    Viewer-only (R2). The always-loaded viewer wires the bridge and, on Path A only
+    (req.preRendered == null), dynamically injects renderer.bundle.js before rendering.
+    On Path B (pre-rendered in JSC) the renderer bundle is never loaded in WebContent.
+  -->
+  <script src="viewer.bundle.js"></script>
+</body>
+</html>

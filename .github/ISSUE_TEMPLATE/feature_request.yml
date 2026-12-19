@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a focused improvement to MD Preview
+title: "[Feature]: "
+labels: [enhancement, needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user problem or workflow limitation should be addressed?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, not only the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Primary area
+      options:
+        - Markdown rendering
+        - Quick Look
+        - Editing
+        - Export
+        - Themes and settings
+        - Installation and updates
+        - Developer experience
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Compatibility or security considerations
+      description: Note effects on offline behavior, entitlements, macOS versions, formats, or dependencies.

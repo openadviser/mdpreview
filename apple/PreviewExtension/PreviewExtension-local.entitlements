@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Local ad-hoc Quick Look smoke-test entitlements.
+     App Groups and broad-read temporary exceptions require provisioned signing;
+     ad-hoc local installs use this reduced set so the extension can render core
+     Markdown without paid-team capabilities. WKWebView still needs network.client
+     to launch Apple's WebKit Networking helper; CSP plus the native content-rule
+     list continue to block document egress. -->
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+	<key>com.apple.security.get-task-allow</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>

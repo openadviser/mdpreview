@@ -1,0 +1,582 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Release — runs when a v* tag is pushed (e.g. v0.1.0).
+#
+# Pipeline (macOS runner) — inside-out signing and packaging order:
+#   0. Fail fast: shared/package.json + MARKETING_VERSION must match the tag, and
+#      CHANGELOG.md must have a dated '## [X.Y.Z] - YYYY-MM-DD' section for it
+#      (that section becomes the GitHub Release body).
+#   1. Build the shared web bundle (the appex embeds dist/web at build time).
+#   2. xcodebuild archive (Release) → an UNSIGNED .xcarchive.
+#   3. Validate + embed app/extension Developer-ID provisioning profiles.
+#   4. scripts/codesign.sh   — deep, ordered Developer-ID signing of the .app
+#                              (frameworks/helpers/XPC → appex → app), hardened
+#                              runtime (--options runtime), then verify.
+#   5. scripts/notarize.sh APP — zip + notarize + `stapler staple` the *.app*, so
+#                              the installed app carries its own ticket (Homebrew
+#                              copies the .app OUT of the DMG → it must be notarized
+#                              standalone or first launch hits a Gatekeeper prompt).
+#   6. scripts/make-dmg.sh   — package the STAPLED .app into a DMG (built from the
+#                              already-notarized app).
+#   7. scripts/codesign.sh --dmg — sign the DMG with the same Developer ID identity
+#                              (Gatekeeper assesses the DMG's own signature).
+#   8. scripts/notarize.sh DMG — notarize + staple + verify the DMG (codesign
+#                              --verify --strict, spctl, stapler validate; verifies
+#                              BOTH the app and the DMG).
+#   9. Homebrew cask bump PR (v1 update channel: `brew upgrade --cask`).
+#
+#   ROADMAP (deferred in v1): in-app Sparkle auto-update + the EdDSA
+#   appcast feed. make-appcast.sh and its release step are kept in-tree but gated
+#   behind the ENABLE_SPARKLE_APPCAST repo variable (defaults OFF) so the v1
+#   release path never runs them or depends on their output. v1 ships updates via
+#   Homebrew only (the cask uses `auto_updates false`).
+#
+# GATING / FORK-SAFETY:
+#   Each credential-bearing step is gated on its COMPLETE credential set and skips
+#   cleanly when the set is absent or only partially configured (a partial set is
+#   never entered half-configured). Forks and PRs never receive secrets, so a
+#   contributor who tags a build gets an UNSIGNED .app + UNSIGNED DMG artifact and
+#   the workflow still goes green. No secret is ever hardcoded.
+#
+#   Credential sets:
+#     sign     = DEVELOPER_ID_CERT + DEVELOPER_ID_CERT_PASSWORD + TEAM_ID
+#                + APP_PROVISIONING_PROFILE + APPEX_PROVISIONING_PROFILE
+#     notarize = sign + ASC_KEY + ASC_KEY_ID + ASC_ISSUER_ID
+#     cask     = notarize + HOMEBREW_TAP_TOKEN + HOMEBREW_TAP_REPO (var)
+#                + HOMEBREW_CASK_NAME (var)
+#   Secrets:
+#     DEVELOPER_ID_CERT            base64-encoded Developer ID Application .p12
+#     DEVELOPER_ID_CERT_PASSWORD   password for that .p12
+#     TEAM_ID                      Apple Developer Team ID
+#     APP_PROVISIONING_PROFILE     base64 Developer ID profile for the app App ID
+#     APPEX_PROVISIONING_PROFILE   base64 Developer ID profile for the extension App ID
+#     ASC_KEY_ID / ASC_ISSUER_ID   App Store Connect API key id + issuer (notarytool)
+#     ASC_KEY                      App Store Connect API key (.p8 contents)
+#     HOMEBREW_TAP_TOKEN           PAT with write access to the Homebrew tap repo
+#     SPARKLE_PRIVATE_KEY          (ROADMAP) Sparkle EdDSA private key for the appcast
+#   Repo variables (vars.*):
+#     HOMEBREW_TAP_REPO            e.g. openadviser/homebrew-mdpreview
+#     HOMEBREW_CASK_NAME           e.g. mdpreview
+#     ENABLE_SPARKLE_APPCAST       (ROADMAP) set to "true" to opt into the appcast step
+# ──────────────────────────────────────────────────────────────────────────────
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write   # create the GitHub Release and upload the DMG/appcast
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build · sign · notarize · distribute
+    environment: release
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # full history for changelog / appcast generation
+
+      # ── 0. Fail fast on release metadata, before any toolchain or signing work.
+      # The tag is untrusted input: accept only a STABLE vMAJOR.MINOR.PATCH (numeric,
+      # no leading zeros). This workflow publishes stable releases only: the
+      # version becomes CFBundleShortVersionString (exactly three numeric
+      # components, so no -prerelease or +build suffix) and the stable Homebrew
+      # cask; there is no prerelease channel. Later steps still read it through
+      # env:, never by expanding an expression inside run: scripts.
+      - name: Derive version from tag
+        id: ver
+        run: |
+          stable='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if ! [[ "$GITHUB_REF_NAME" =~ $stable ]]; then
+            echo "::error::Release tag must be a stable vMAJOR.MINOR.PATCH (numeric, no leading zeros, no prerelease or build suffix), e.g. v1.0.0."
+            exit 1
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building release $VERSION (tag $GITHUB_REF_NAME)"
+
+      # The build stamps the tag version into the renderer manifest and
+      # MARKETING_VERSION, so also require the versions declared in the repo to
+      # match the tag; otherwise a release could ship from an unbumped tree.
+      - name: Check declared versions match the tag
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          PKG_VERSION="$(plutil -extract version raw -o - shared/package.json)"
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "::error file=shared/package.json::shared/package.json version ($PKG_VERSION) != release tag ($VERSION)."
+            exit 1
+          fi
+          MARKETING="$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"\{0,1\}\([^"[:space:]]*\)"\{0,1\}[[:space:]]*$/\1/p' apple/project.yml | sort -u)"
+          if [ "$MARKETING" != "$VERSION" ]; then
+            echo "::error file=apple/project.yml::apple/project.yml MARKETING_VERSION ($MARKETING) != release tag ($VERSION)."
+            exit 1
+          fi
+          echo "Verified shared/package.json and apple/project.yml declare $VERSION."
+
+      # The GitHub Release body is the CHANGELOG.md section for this version
+      # ('## [X.Y.Z] - YYYY-MM-DD'), followed by GitHub's generated notes.
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          DATE_FILE="$RUNNER_TEMP/release-date"
+          status=0
+          awk -v version="$VERSION" -v datefile="$DATE_FILE" '
+            BEGIN { heading = "## [" version "]" }
+            /^## / {
+              if (inside) exit
+              if (substr($0, 1, length(heading)) == heading) {
+                found = 1
+                inside = 1
+                rest = substr($0, length(heading) + 1)
+                if (rest !~ /^ - [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][[:space:]]*$/) {
+                  undated = 1
+                  exit
+                }
+                print substr(rest, 4, 10) > datefile
+                close(datefile)
+                next
+              }
+            }
+            # Skip link reference definitions ("[1.0.0]: https://...").
+            inside && !/^\[[^]]+\]:[[:space:]]/ { print }
+            END {
+              if (!found) exit 10
+              if (undated) exit 11
+            }
+          ' CHANGELOG.md > "$NOTES" || status=$?
+          case "$status" in
+            0) ;;
+            10)
+              echo "::error file=CHANGELOG.md::No '## [$VERSION] - YYYY-MM-DD' section in CHANGELOG.md. Add a dated section for this release before tagging."
+              exit 1
+              ;;
+            11)
+              echo "::error file=CHANGELOG.md::The CHANGELOG.md section for $VERSION is not dated (still 'Unreleased'?). Use '## [$VERSION] - YYYY-MM-DD'."
+              exit 1
+              ;;
+            *)
+              echo "::error::Could not read release notes from CHANGELOG.md (awk exit $status)."
+              exit 1
+              ;;
+          esac
+          # The heading regex only checks the shape; reject impossible dates
+          # (2026-02-31, 0000-00-00). BSD date rolls invalid days over
+          # (02-31 -> 03-03) or fails outright, so require a round trip.
+          RELEASE_DATE="$(cat "$DATE_FILE" 2>/dev/null || true)"
+          normalized="$(date -j -f '%Y-%m-%d' "$RELEASE_DATE" '+%Y-%m-%d' 2>/dev/null || true)"
+          if [ -z "$RELEASE_DATE" ] || [ "$normalized" != "$RELEASE_DATE" ] \
+            || (( 10#${RELEASE_DATE:0:4} < 2000 )); then
+            echo "::error file=CHANGELOG.md::The CHANGELOG.md section for $VERSION has an invalid date '$RELEASE_DATE'. Use a real calendar date: '## [$VERSION] - YYYY-MM-DD'."
+            exit 1
+          fi
+          if ! grep -q '[^[:space:]]' "$NOTES"; then
+            echo "::error file=CHANGELOG.md::The CHANGELOG.md section for $VERSION is empty."
+            exit 1
+          fi
+          echo "path=$NOTES" >> "$GITHUB_OUTPUT"
+          echo "Extracted release notes for $VERSION from CHANGELOG.md."
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: shared/package-lock.json
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # ── Resolve which credential-bearing steps may run ───────────────────────
+      # The `secrets` context is not available in `if:` directly, so collapse each
+      # COMPLETE credential set to a boolean job-step output and gate later steps
+      # on that. A set is gated all-or-nothing: a partially-configured set is
+      # SKIPPED (with a warning) rather than entered half-configured.
+      - name: Resolve secret gates
+        id: gate
+        env:
+          DEVELOPER_ID_CERT: ${{ secrets.DEVELOPER_ID_CERT }}
+          DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          APP_PROVISIONING_PROFILE: ${{ secrets.APP_PROVISIONING_PROFILE }}
+          APPEX_PROVISIONING_PROFILE: ${{ secrets.APPEX_PROVISIONING_PROFILE }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
+          CASK_NAME: ${{ vars.HOMEBREW_CASK_NAME }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          ENABLE_SPARKLE_APPCAST: ${{ vars.ENABLE_SPARKLE_APPCAST }}
+        run: |
+          have() { [ -n "$1" ]; }
+          # true iff SOME but not ALL of the given values are set (misconfiguration).
+          partial() {
+            local any=false all=true v
+            for v in "$@"; do
+              if [ -n "$v" ]; then any=true; else all=false; fi
+            done
+            [ "$any" = true ] && [ "$all" = false ]
+          }
+
+          sign=false
+          if have "$DEVELOPER_ID_CERT" && have "$DEVELOPER_ID_CERT_PASSWORD" \
+            && have "$TEAM_ID" && have "$APP_PROVISIONING_PROFILE" \
+            && have "$APPEX_PROVISIONING_PROFILE"; then
+            sign=true
+          fi
+
+          notarize=false
+          if [ "$sign" = true ] \
+            && have "$ASC_KEY" && have "$ASC_KEY_ID" && have "$ASC_ISSUER_ID"; then
+            notarize=true
+          fi
+
+          cask=false
+          if [ "$notarize" = true ] \
+            && have "$HOMEBREW_TAP_TOKEN" && have "$TAP_REPO" && have "$CASK_NAME"; then
+            cask=true
+          fi
+
+          # ROADMAP: the Sparkle appcast step runs ONLY when explicitly opted in
+          # (ENABLE_SPARKLE_APPCAST var == true), the build is notarized, AND the EdDSA
+          # signing key is present. Gating the step on this output means it never hard-fails
+          # when the key is absent — it simply does not run.
+          sparkle=false
+          if [ "$ENABLE_SPARKLE_APPCAST" = true ] \
+            && [ "$notarize" = true ] && have "$SPARKLE_PRIVATE_KEY"; then
+            sparkle=true
+          fi
+          # Opted into the roadmap appcast but no signing key configured: surface it (never fail).
+          if [ "$ENABLE_SPARKLE_APPCAST" = true ] && ! have "$SPARKLE_PRIVATE_KEY"; then
+            echo "::notice::ENABLE_SPARKLE_APPCAST is true but SPARKLE_PRIVATE_KEY is absent — Sparkle appcast generation SKIPPED (roadmap path)."
+          fi
+
+          # Surface partial sets so a release is never silently downgraded.
+          if partial "$DEVELOPER_ID_CERT" "$DEVELOPER_ID_CERT_PASSWORD" "$TEAM_ID" \
+            "$APP_PROVISIONING_PROFILE" "$APPEX_PROVISIONING_PROFILE"; then
+            echo "::warning::Signing credentials are PARTIALLY configured (certificate, password, team ID, and both provisioning profiles are required) — signing SKIPPED."
+          fi
+          if [ "$sign" = true ] && partial "$ASC_KEY" "$ASC_KEY_ID" "$ASC_ISSUER_ID"; then
+            echo "::warning::Notarization credentials are PARTIALLY configured (need ASC_KEY, ASC_KEY_ID and ASC_ISSUER_ID) — notarization SKIPPED."
+          fi
+          if [ "$notarize" = true ] && partial "$HOMEBREW_TAP_TOKEN" "$TAP_REPO" "$CASK_NAME"; then
+            echo "::warning::Homebrew cask config is PARTIALLY configured (need HOMEBREW_TAP_TOKEN, HOMEBREW_TAP_REPO and HOMEBREW_CASK_NAME) — cask bump SKIPPED."
+          fi
+
+          {
+            echo "sign=$sign"
+            echo "notarize=$notarize"
+            echo "cask=$cask"
+            echo "sparkle=$sparkle"
+          } >> "$GITHUB_OUTPUT"
+          echo "gates: sign=$sign notarize=$notarize cask=$cask sparkle=$sparkle"
+
+      # ── 1. Build + vendor the shared web bundle (appex embeds dist/web) ──────
+      - name: Build the shared web bundle
+        working-directory: shared
+        env:
+          MDPREVIEW_VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          npm ci
+          npm run build
+          # shellcheck disable=SC2016 # single quotes keep the JS template literals intact
+          node -e '
+            const fs = require("fs");
+            const manifest = JSON.parse(fs.readFileSync("dist/web/manifest.json", "utf8"));
+            if (manifest.version !== process.env.MDPREVIEW_VERSION) {
+              throw new Error(`renderer ${manifest.version} != release ${process.env.MDPREVIEW_VERSION}`);
+            }
+            console.log(`Verified renderer manifest version ${manifest.version}.`);
+          '
+
+      - name: Generate Xcode project (XcodeGen)
+        working-directory: apple
+        run: xcodegen generate
+
+      # ── 2. Archive (Release), UNSIGNED. codesign.sh owns all real signing so
+      #       there is a single, auditable signing path.
+      - name: Archive (Release, unsigned)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          # Stamp the release version into the build so the installed app reports the
+          # tag version (MARKETING_VERSION) and a monotonic build number (CURRENT_PROJECT_VERSION).
+          xcodebuild \
+            -project apple/mdpreview.xcodeproj \
+            -scheme mdpreview \
+            -configuration Release \
+            -derivedDataPath apple/build \
+            -archivePath apple/build/mdpreview.xcarchive \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            archive
+          # Surface the .app path for downstream steps.
+          APP="apple/build/mdpreview.xcarchive/Products/Applications/MD Preview.app"
+          test -d "$APP" || { echo "::error::archived app not found at $APP"; exit 1; }
+          # Fail fast if the built bundle does not carry the tag version (stale build
+          # guard) — before any signing/notarization is attempted.
+          BUILT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          EXPECTED_VERSION="$VERSION"
+          if [ "$BUILT_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "::error::Built app CFBundleShortVersionString ($BUILT_VERSION) != release tag ($EXPECTED_VERSION)."
+            exit 1
+          fi
+          echo "Verified built app CFBundleShortVersionString=$BUILT_VERSION matches tag $EXPECTED_VERSION."
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          echo "DMG_PATH=apple/build/mdpreview-$VERSION.dmg" >> "$GITHUB_ENV"
+
+      # group.* App Groups require a matching provisioning profile in each
+      # entitled macOS process. Embed them before codesigning so they become
+      # sealed resources in the app and extension signatures.
+      - name: Embed Developer ID provisioning profiles
+        id: embed_profiles
+        if: steps.gate.outputs.sign == 'true'
+        env:
+          APP_PROVISIONING_PROFILE: ${{ secrets.APP_PROVISIONING_PROFILE }}
+          APPEX_PROVISIONING_PROFILE: ${{ secrets.APPEX_PROVISIONING_PROFILE }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+        run: scripts/embed-provisioning-profiles.sh "$APP_PATH"
+
+      # ── 3. Code-sign (gated on the SIGN set). codesign.sh imports the .p12 into
+      #       a temporary keychain and signs frameworks/helpers/XPC → appex → app
+      #       with --options runtime, then verifies. Credentials passed via env.
+      - name: Code-sign (Developer ID)
+        id: sign_app
+        if: steps.gate.outputs.sign == 'true'
+        env:
+          DEVELOPER_ID_CERT: ${{ secrets.DEVELOPER_ID_CERT }}
+          DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+        run: |
+          if [ -x scripts/codesign.sh ]; then
+            scripts/codesign.sh "$APP_PATH"
+          else
+            echo "::error::scripts/codesign.sh missing but signing secrets are present."
+            exit 1
+          fi
+
+      - name: Skipped signing (incomplete Developer ID set)
+        if: steps.gate.outputs.sign != 'true'
+        run: echo "::notice::Complete Developer ID signing set (certificate, password, team ID, and both provisioning profiles) is not configured — producing an UNSIGNED build (fork/contributor build)."
+
+      # ── 4. Notarize + staple the *.app* (gated on the NOTARIZE set). The
+      #       installed app must carry its own ticket because Homebrew copies the
+      #       .app OUT of the DMG (offline first launch would otherwise prompt
+      #       Gatekeeper). notarize.sh zips, submits, and staples the .app.
+      - name: Notarize + staple app
+        id: notarize_app
+        if: steps.gate.outputs.notarize == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: |
+          if [ -x scripts/notarize.sh ]; then
+            scripts/notarize.sh "$APP_PATH"
+          else
+            echo "::error::scripts/notarize.sh missing but notarization secrets are present."
+            exit 1
+          fi
+
+      # ── 5. Package the (signed+stapled, or unsigned) .app into a DMG. The DMG
+      #       is built FROM the already-notarized app; make-dmg.sh leaves it
+      #       unsigned and the next step signs it when the SIGN set is present.
+      - name: Make DMG
+        id: make_dmg
+        run: scripts/make-dmg.sh "$APP_PATH" "$DMG_PATH"
+
+      # ── 6. Sign the DMG (gated on the SIGN set) BEFORE notarizing it:
+      #       Gatekeeper's primary-signature assessment of the DMG needs the
+      #       container's own Developer ID signature. codesign.sh --dmg imports the
+      #       same .p12 into its own throwaway keychain and verifies the signature.
+      - name: Sign DMG (Developer ID)
+        id: sign_dmg
+        if: steps.gate.outputs.sign == 'true'
+        env:
+          DEVELOPER_ID_CERT: ${{ secrets.DEVELOPER_ID_CERT }}
+          DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+        run: scripts/codesign.sh --dmg "$DMG_PATH"
+
+      # ── 7. Notarize + staple + verify the DMG (gated on the NOTARIZE set).
+      #       notarize.sh verifies BOTH the app and the DMG (codesign --strict,
+      #       spctl, stapler validate).
+      - name: Notarize + staple + verify DMG
+        id: notarize_dmg
+        if: steps.gate.outputs.notarize == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: |
+          if [ -x scripts/notarize.sh ]; then
+            scripts/notarize.sh "$DMG_PATH"
+          else
+            echo "::error::scripts/notarize.sh missing but notarization secrets are present."
+            exit 1
+          fi
+
+      - name: Skipped notarization (incomplete App Store Connect set)
+        if: steps.gate.outputs.notarize != 'true'
+        run: echo "::notice::Signing and/or ASC_KEY/ASC_KEY_ID/ASC_ISSUER_ID not fully set — skipping notarization (app + DMG)."
+
+      # ── Sparkle appcast (ROADMAP — DEFERRED in v1) ───────────────────────────
+      # v1 ships updates via Homebrew (`brew upgrade --cask`); in-app Sparkle
+      # auto-update + the appcast feed are roadmap. This step is kept in-tree but
+      # gated behind the ENABLE_SPARKLE_APPCAST repo variable, which defaults OFF
+      # (unset == off) — so the v1 release path NEVER runs it or depends on its
+      # output. Opt in by setting the repo variable to "true" once Sparkle ships.
+      - name: Generate Sparkle appcast (ROADMAP — off by default)
+        id: sparkle
+        if: steps.gate.outputs.sparkle == 'true'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          # ROADMAP TODO: this only GENERATES appcast.xml — it does NOT publish it to a
+          # stable feed URL (the SUFeedURL Sparkle polls, e.g. a gh-pages feed). Publishing
+          # the feed is deferred until in-app Sparkle ships; v1 updates via
+          # Homebrew. The gate (steps.gate.outputs.sparkle) is false unless the EdDSA key is
+          # present, so this step never hard-fails on a missing key.
+          if [ -x scripts/make-appcast.sh ]; then
+            scripts/make-appcast.sh "$DMG_PATH"
+          else
+            echo "::warning::scripts/make-appcast.sh not present yet — skipping appcast generation."
+          fi
+
+      - name: Sparkle appcast deferred (v1 updates via Homebrew)
+        if: vars.ENABLE_SPARKLE_APPCAST != 'true'
+        run: echo "::notice::Sparkle appcast is ROADMAP — deferred in v1; updates ship via Homebrew (brew upgrade --cask)."
+
+      # Always keep the build output as a workflow artifact (signed or not) so
+      # contributors can download and inspect it.
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mdpreview-dmg-${{ steps.ver.outputs.version }}
+          path: ${{ env.DMG_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      # Publish a GitHub Release with the notarized DMG only when the build was
+      # actually notarized — never publish an unsigned artifact as a release.
+      - name: Publish GitHub Release
+        id: publish
+        if: steps.gate.outputs.notarize == 'true'
+        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
+        with:
+          files: ${{ env.DMG_PATH }}
+          fail_on_unmatched_files: true
+          # CHANGELOG.md section first; GitHub's generated notes are appended.
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: true
+
+      # ── 8. Open a Homebrew cask bump PR (gated on the CASK set, which already
+      #       requires notarize + the tap token + both tap repo variables). v1's
+      #       update channel is `brew upgrade --cask` (cask uses auto_updates false).
+      #       NOTE: the external tap OWNS the cask; the FIRST release must be
+      #       created in the tap manually (bump-cask-pr needs it to pre-exist).
+      - name: Bump Homebrew cask
+        id: cask
+        if: steps.gate.outputs.cask == 'true'
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
+          CASK_NAME: ${{ vars.HOMEBREW_CASK_NAME }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          # brew can open the version-bump PR against the tap directly.
+          # Homebrew 7 refuses to load a cask from a third-party tap until it is
+          # trusted, so trust only this cask, by its fully qualified
+          # <user>/<tap>/<name>. The tap name drops the repository's "homebrew-"
+          # prefix (openadviser/homebrew-mdpreview -> openadviser/mdpreview).
+          tap_owner="${TAP_REPO%%/*}"
+          tap_repo="${TAP_REPO#*/}"
+          tap_name="$tap_owner/${tap_repo#homebrew-}"
+          cask_ref="$tap_name/$CASK_NAME"
+          brew tap "$TAP_REPO"
+          brew trust --cask "$cask_ref"
+          brew bump-cask-pr --no-fork --version "$VERSION" --no-browse --message "Automated bump to $VERSION" "$cask_ref"
+
+      - name: Skipped cask bump (incomplete cask set)
+        if: steps.gate.outputs.cask != 'true'
+        run: echo "::notice::Notarization, HOMEBREW_TAP_TOKEN, HOMEBREW_TAP_REPO and/or HOMEBREW_CASK_NAME not fully set — skipping Homebrew cask bump."
+
+      # Each row reports the step's ACTUAL outcome (success / failure / cancelled /
+      # skipped), never the credential gate alone: a gated step that ran and failed
+      # must not read as "ran". The gates only EXPLAIN a skip: gate false means the
+      # credential set was incomplete; gate true (or never resolved) means the step
+      # was skipped because an earlier step failed. Every value is passed through
+      # env: (never expanded into the script) and quoted. VERSION is empty when the
+      # tag failed validation.
+      - name: Release summary
+        if: always()
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          GATE_SIGN: ${{ steps.gate.outputs.sign }}
+          GATE_NOTARIZE: ${{ steps.gate.outputs.notarize }}
+          GATE_CASK: ${{ steps.gate.outputs.cask }}
+          GATE_SPARKLE: ${{ steps.gate.outputs.sparkle }}
+          OUT_EMBED_PROFILES: ${{ steps.embed_profiles.outcome }}
+          OUT_SIGN_APP: ${{ steps.sign_app.outcome }}
+          OUT_NOTARIZE_APP: ${{ steps.notarize_app.outcome }}
+          OUT_MAKE_DMG: ${{ steps.make_dmg.outcome }}
+          OUT_SIGN_DMG: ${{ steps.sign_dmg.outcome }}
+          OUT_NOTARIZE_DMG: ${{ steps.notarize_dmg.outcome }}
+          OUT_PUBLISH: ${{ steps.publish.outcome }}
+          OUT_SPARKLE: ${{ steps.sparkle.outcome }}
+          OUT_CASK: ${{ steps.cask.outcome }}
+        run: |
+          # status OUTCOME GATE SKIP_REASON
+          #   GATE is the step's gate output ("true"/"false"; empty when the gate
+          #   step never ran) or "none" for an ungated step.
+          status() {
+            case "$1" in
+              success) echo "success" ;;
+              failure) echo "**failure**" ;;
+              cancelled) echo "cancelled" ;;
+              skipped)
+                if [ "$2" = false ]; then
+                  echo "skipped ($3)"
+                else
+                  echo "skipped (an earlier step failed)"
+                fi
+                ;;
+              *) echo "not run" ;;
+            esac
+          }
+          row() { printf '| %s | %s |\n' "$1" "$(status "$2" "$3" "$4")"; }
+          incomplete="incomplete credential set"
+          {
+            echo "### Release ${VERSION:-(invalid tag)}"
+            echo ""
+            echo "| Step | Outcome |"
+            echo "|------|---------|"
+            row "Embed provisioning profiles" "$OUT_EMBED_PROFILES" "$GATE_SIGN" "$incomplete"
+            row "Code-sign .app" "$OUT_SIGN_APP" "$GATE_SIGN" "$incomplete"
+            row "Notarize + staple .app" "$OUT_NOTARIZE_APP" "$GATE_NOTARIZE" "$incomplete"
+            row "Make DMG" "$OUT_MAKE_DMG" "none" ""
+            row "Sign DMG" "$OUT_SIGN_DMG" "$GATE_SIGN" "$incomplete"
+            row "Notarize + staple + verify DMG" "$OUT_NOTARIZE_DMG" "$GATE_NOTARIZE" "$incomplete"
+            row "Publish GitHub Release" "$OUT_PUBLISH" "$GATE_NOTARIZE" "not notarized"
+            row "Sparkle appcast" "$OUT_SPARKLE" "$GATE_SPARKLE" "deferred roadmap; not enabled or incomplete set"
+            row "Homebrew cask PR" "$OUT_CASK" "$GATE_CASK" "$incomplete"
+          } >> "$GITHUB_STEP_SUMMARY"

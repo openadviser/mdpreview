@@ -1,0 +1,77 @@
+name: Bug report
+description: Report a reproducible problem in MD Preview
+title: "[Bug]: "
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Search existing issues first. For security vulnerabilities, stop and follow SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: MD Preview version
+      description: Release version or commit SHA.
+      placeholder: 1.0.0 or abc1234
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS and hardware
+      placeholder: macOS 15.7, Apple Silicon
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      options:
+        - Finder Quick Look
+        - Companion app rendered view
+        - Companion app source editor
+        - Export
+        - Settings or onboarding
+        - Installation or update
+        - Build or tests
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: Include a minimal Markdown sample when safe. Remove private document content and local paths.
+      placeholder: |
+        1. Create a file containing...
+        2. Select it in Finder and press Space...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Self-Test diagnostics or logs
+      description: Paste relevant output after removing personal paths, filenames, and document content.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues.
+          required: true
+        - label: This report does not contain credentials, private documents, or undisclosed security details.
+          required: true

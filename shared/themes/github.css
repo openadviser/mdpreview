@@ -1,0 +1,91 @@
+/*
+ * github.css — curated theme tuned to GitHub's Primer palette (light + dark).
+ * Loaded after base.css; overrides the shared --md-*/--hl-* custom properties so the
+ * whole document (typography, code, callouts, tables, tags) follows the GitHub look.
+ * Both prefers-color-scheme and the host-forced .appearance-* classes are honored.
+ */
+
+:root,
+.appearance-light {
+  --md-font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --md-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --md-max-width: 760px;
+
+  --md-bg: #ffffff;
+  --md-fg: #1f2328;
+  --md-fg-muted: #59636e;
+  --md-border: #d1d9e0;
+  --md-link: #0969da;
+  --md-code-bg: #f6f8fa;
+  --md-code-fg: #1f2328;
+  --md-surface: #f6f8fa;
+  --md-mark-bg: #fff8c5;
+  --md-mark-fg: #1f2328;
+  --md-tag-bg: #ddf4ff;
+  --md-tag-fg: #0969da;
+  --md-callout-accent: #0969da;
+  --md-table-stripe: #f6f8fa;
+
+  --hl-comment: #6e7781;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #6639ba;
+  --hl-builtin: #953800;
+  --hl-attr: #0550ae;
+  --hl-tag: #116329;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-bg: #0d1117;
+    --md-fg: #e6edf3;
+    --md-fg-muted: #9198a1;
+    --md-border: #2f3742;
+    --md-link: #4493f8;
+    --md-code-bg: #161b22;
+    --md-code-fg: #e6edf3;
+    --md-surface: #161b22;
+    --md-mark-bg: #bb8009;
+    --md-mark-fg: #f7f7f7;
+    --md-tag-bg: #1f3b5c;
+    --md-tag-fg: #79c0ff;
+    --md-callout-accent: #4493f8;
+    --md-table-stripe: #161b22;
+
+    --hl-comment: #8b949e;
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-title: #d2a8ff;
+    --hl-builtin: #ffa657;
+    --hl-attr: #79c0ff;
+    --hl-tag: #7ee787;
+  }
+}
+
+.appearance-dark {
+  --md-bg: #0d1117;
+  --md-fg: #e6edf3;
+  --md-fg-muted: #9198a1;
+  --md-border: #2f3742;
+  --md-link: #4493f8;
+  --md-code-bg: #161b22;
+  --md-code-fg: #e6edf3;
+  --md-surface: #161b22;
+  --md-mark-bg: #bb8009;
+  --md-mark-fg: #f7f7f7;
+  --md-tag-bg: #1f3b5c;
+  --md-tag-fg: #79c0ff;
+  --md-callout-accent: #4493f8;
+  --md-table-stripe: #161b22;
+
+  --hl-comment: #8b949e;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-builtin: #ffa657;
+  --hl-attr: #79c0ff;
+  --hl-tag: #7ee787;
+}

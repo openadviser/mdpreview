@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- DEBUG entitlements for the sandboxed Quick Look appex.
+	     get-task-allow is true ONLY here (local debugging); the release file sets it false. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+	<!-- WKWebView launches Apple's WebKit Networking XPC service even for local file
+	     previews. CSP plus the native WKContentRuleList still block document egress. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.openadviser.mdpreview</string>
+	</array>
+	<key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
+	<array>
+		<string>/</string>
+	</array>
+	<key>com.apple.security.get-task-allow</key>
+	<true/>
+</dict>
+</plist>

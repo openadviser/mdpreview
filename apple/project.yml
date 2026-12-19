@@ -1,0 +1,161 @@
+# mdpreview — XcodeGen manifest (project-as-code, reviewable in diffs).
+#
+# Generate with:  xcodegen generate   (run inside apple/)
+# Build with:     xcodebuild -project apple/mdpreview.xcodeproj -scheme mdpreview \
+#                   -configuration Debug -derivedDataPath apple/build \
+#                   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+#                   ENABLE_USER_SCRIPT_SANDBOXING=NO build
+#
+# Two products:
+#   * mdpreview          — unsandboxed SwiftUI companion app; EMBEDS the appex.
+#   * PreviewExtension   — sandboxed Quick Look preview app extension
+#                          (APPLICATION_EXTENSION_API_ONLY = YES).
+# Plus ContractTests — Swift⇄JS bridge schema round-trip (fails the build on drift).
+#
+# The web bundle (shared/dist/web) is rsynced into the appex's Resources/web by a
+# post-build script (scripts/embed-bundle.sh) — *.map files are excluded to keep the
+# appex slim.  See docs/explanation/architecture.md.
+
+name: mdpreview
+
+options:
+  bundleIdPrefix: com.openadviser.mdpreview
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"                     # language mode 5 — avoid Swift-6 strict-concurrency churn
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO        # embed-bundle.sh reads shared/dist/web (outside SRCROOT)
+    ALWAYS_SEARCH_USER_PATHS: NO
+    CLANG_ENABLE_OBJC_ARC: YES
+    CLANG_ENABLE_MODULES: YES
+    SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "2"
+  configs:
+    debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      GCC_PREPROCESSOR_DEFINITIONS: "DEBUG=1 $(inherited)"
+      ONLY_ACTIVE_ARCH: YES
+    release:
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+
+configs:
+  Debug: debug
+  Release: release
+
+targets:
+
+  # ────────────────────────────── Companion app ──────────────────────────────
+  mdpreview:
+    type: application
+    platform: macOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: App
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+    dependencies:
+      - target: PreviewExtension
+        embed: true                          # → MD Preview.app/Contents/PlugIns/PreviewExtension.appex
+    settings:
+      base:
+        PRODUCT_NAME: "MD Preview"
+        EXECUTABLE_NAME: mdpreview             # preserve the stable process/binary name
+        PRODUCT_MODULE_NAME: mdpreview         # Info.plist NSDocumentClass uses this module
+        PRODUCT_BUNDLE_IDENTIFIER: com.openadviser.mdpreview
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/mdpreview.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES         # the app is NOT sandboxed (entitlements carry app-groups only)
+        COMBINE_HIDPI_IMAGES: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+
+  # ──────────────────────── Quick Look preview appex ─────────────────────────
+  PreviewExtension:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: PreviewExtension
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: PreviewExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.openadviser.mdpreview.PreviewExtension
+        INFOPLIST_FILE: PreviewExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES  # appex MUST NOT touch NSApp/NSWorkspace
+        ENABLE_HARDENED_RUNTIME: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../../../../Frameworks"
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: PreviewExtension/PreviewExtension-debug.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: PreviewExtension/PreviewExtension-release.entitlements
+    postBuildScripts:
+      - name: Embed Web Bundle (shared/dist/web → Resources/web)
+        shell: /bin/bash
+        basedOnDependencyAnalysis: false     # always run; rsync is fast + idempotent
+        script: |
+          "${SRCROOT}/../scripts/embed-bundle.sh"
+
+  # ───────────────── Bridge contract round-trip + settings tests ──────────────
+  ContractTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: Tests
+      - path: Shared                         # compile the types under test directly (no @testable host coupling)
+                                             # (AssetResolver/WebPreviewHost/AppearanceResolver moved into Shared, M1b)
+      - path: App/Document/MarkdownTextBuffer.swift  # M1b document core under test; self-contained
+      - path: App/Document/MarkdownDocument.swift
+      - path: App/Document/MarkdownFileEncoding.swift  # lossless encoding detect/re-encode used by MarkdownDocument
+      - path: App/Document/DocumentViewPolicy.swift  # pure surface-routing + edit validation under test
+      - path: App/Document/PendingOpenHandoff.swift  # pure QL-temp guard + App Group handoff under test
+      - path: App/Document/DocumentWindowController.swift  # referenced by MarkdownDocument.makeWindowControllers
+      - path: App/Export                             # M2b export pipeline (builder/validator/services under test)
+      - path: PreviewExtension/JSCPreRenderer.swift  # input-cap BEHAVIOR parity with RichTextExportService
+    settings:
+      base:
+        PRODUCT_NAME: ContractTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.openadviser.mdpreview.ContractTests
+        GENERATE_INFOPLIST_FILE: YES         # Xcode synthesizes the test bundle Info.plist
+
+schemes:
+  mdpreview:
+    build:
+      targets:
+        mdpreview: all                       # builds the app + (transitively) the embedded appex
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - ContractTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

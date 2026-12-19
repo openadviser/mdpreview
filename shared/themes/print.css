@@ -1,0 +1,120 @@
+/*
+ * print.css — print/PDF-export stylesheet (v1.1 M2b). Linked by preview.html with
+ * media="print", so every rule here applies ONLY while printing (the app's PDF
+ * export drives `webView.printOperation`); the on-screen preview is untouched.
+ *
+ * Goals (plan, "Export"): sane @page margins, keep atomic blocks (code, tables,
+ * display math, Mermaid, images) unsplit across pages, keep headings attached to
+ * their content, orphan/widow control, force the light palette (dark backgrounds
+ * waste ink and break contrast on paper), and hide all viewer chrome.
+ */
+
+@page {
+  margin: 2cm;
+}
+
+/* Force the light palette regardless of OS appearance or a host-forced dark
+ * class. `html.appearance-dark` (0,1,1) outranks base.css's `.appearance-dark`
+ * (0,1,0) and the dark prefers-color-scheme block on `:root` (0,1,0). The
+ * unclassed selector is `:root` (not plain `html`, 0,0,1): base.css B2 now
+ * declares `:root { color-scheme: light dark }` at (0,1,0), so print must tie
+ * that specificity and win on source order (print.css loads after base.css) —
+ * otherwise a dark-OS print would keep dark UA form controls/scrollbars. */
+:root,
+html.appearance-dark {
+  color-scheme: light;
+  --md-bg: #ffffff;
+  --md-fg: #1f2328;
+  --md-fg-muted: #59636e;
+  --md-border: #d1d9e0;
+  --md-link: #0969da;
+  --md-code-bg: #f6f8fa;
+  --md-code-fg: #1f2328;
+  --md-surface: #f6f8fa;
+  --md-mark-bg: #fff3a3;
+  --md-mark-fg: #1f2328;
+  --md-tag-bg: #ddf4ff;
+  --md-tag-fg: #0969da;
+  --md-callout-accent: #0969da;
+  --md-table-stripe: #f6f8fa;
+
+  --hl-comment: #6e7781;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #6639ba;
+  --hl-builtin: #953800;
+  --hl-attr: #0550ae;
+  --hl-tag: #116329;
+}
+
+html,
+body {
+  background: #ffffff !important;
+}
+
+/* Viewer chrome and the non-printed panes never reach paper. The
+ * `.mdpreview-block-editor` line is the print-path SECOND line of defense
+ * (P0.4): the export chrome stripper (export/strip.ts) removes live/ghost
+ * editor textareas from serialized exports, and this rule guarantees a PDF
+ * printed mid-edit can never show the raw-markdown textarea either (the host
+ * settles edits before printing — first line). `#mdpreview-status` is the
+ * visually-hidden edit-outcome live region — belt-and-suspenders on paper. */
+#mdpreview-toolbar,
+.mdpreview-source,
+.mdpreview-block-editor,
+#mdpreview-status {
+  display: none !important;
+}
+
+/* Belt-and-suspenders (C3#2): a PDF may print while the SOURCE surface is
+ * active, in which case applySurface left the preview pane carrying the
+ * `hidden` attribute (display:none). The Swift layer forces the rendered
+ * surface before printing — this is the SECOND layer: in print media the
+ * rendered pane must be visible no matter what, even with `hidden` present,
+ * so a host race/regression can never produce a blank PDF. The explicit
+ * `[hidden]` selector documents (and outranks) the UA `[hidden]` rule rather
+ * than relying on `!important` alone. */
+#mdpreview-root .mdpreview-preview,
+#mdpreview-root .mdpreview-preview[hidden] {
+  display: block !important;
+}
+
+/* Atomic blocks stay on one page when they fit (`page-break-*` fallbacks for
+ * WebKit versions that predate the fragmentation shorthand). */
+pre,
+table,
+blockquote,
+figure,
+img,
+.katex-display,
+.mermaid,
+.mdpreview-properties {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Headings stick to the content they introduce. */
+h1, h2, h3, h4, h5, h6 {
+  break-after: avoid;
+  page-break-after: avoid;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+p, li, dd, dt {
+  orphans: 3;
+  widows: 3;
+}
+
+/* Long code lines wrap on paper instead of clipping. */
+pre, pre code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Use the full printable width — @page owns the margins. */
+#mdpreview-root {
+  max-width: none;
+  padding: 0;
+}

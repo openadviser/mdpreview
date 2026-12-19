@@ -1,0 +1,100 @@
+/*
+ * typeset.css — a warm, book-like reading theme (serif body, generous measure).
+ * Loaded after base.css; overrides the shared --md-*/--hl-* custom properties plus a
+ * few typographic refinements. Light + dark via prefers-color-scheme and the
+ * host-forced .appearance-* classes.
+ */
+
+:root,
+.appearance-light {
+  --md-font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --md-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --md-font-size: 17px;
+  --md-line-height: 1.7;
+  --md-max-width: 680px;
+
+  --md-bg: #fbf9f4;
+  --md-fg: #2b2622;
+  --md-fg-muted: #756b5e;
+  --md-border: #e3dccd;
+  --md-link: #9a3b2e;
+  --md-code-bg: #f1ece1;
+  --md-code-fg: #2b2622;
+  --md-surface: #f1ece1;
+  --md-mark-bg: #f6e2a0;
+  --md-mark-fg: #2b2622;
+  --md-tag-bg: #efe6d2;
+  --md-tag-fg: #9a3b2e;
+  --md-callout-accent: #9a3b2e;
+  --md-table-stripe: #f4efe5;
+
+  --hl-comment: #9b8f7d;
+  --hl-keyword: #9a3b2e;
+  --hl-string: #4a6b3a;
+  --hl-number: #8a5a1b;
+  --hl-title: #6a4b8a;
+  --hl-builtin: #8a5a1b;
+  --hl-attr: #4a6b8a;
+  --hl-tag: #4a6b3a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-bg: #1c1a17;
+    --md-fg: #ece4d6;
+    --md-fg-muted: #a89c89;
+    --md-border: #3a352d;
+    --md-link: #e08b6f;
+    --md-code-bg: #262320;
+    --md-code-fg: #ece4d6;
+    --md-surface: #262320;
+    --md-mark-bg: #8a6a1b;
+    --md-mark-fg: #f7f1e3;
+    --md-tag-bg: #322c22;
+    --md-tag-fg: #e08b6f;
+    --md-callout-accent: #e08b6f;
+    --md-table-stripe: #232019;
+
+    --hl-comment: #8a7f6d;
+    --hl-keyword: #e08b6f;
+    --hl-string: #9cc06f;
+    --hl-number: #e0b06f;
+    --hl-title: #c0a0e0;
+    --hl-builtin: #e0b06f;
+    --hl-attr: #8fb3e0;
+    --hl-tag: #9cc06f;
+  }
+}
+
+.appearance-dark {
+  --md-bg: #1c1a17;
+  --md-fg: #ece4d6;
+  --md-fg-muted: #a89c89;
+  --md-border: #3a352d;
+  --md-link: #e08b6f;
+  --md-code-bg: #262320;
+  --md-code-fg: #ece4d6;
+  --md-surface: #262320;
+  --md-mark-bg: #8a6a1b;
+  --md-mark-fg: #f7f1e3;
+  --md-tag-bg: #322c22;
+  --md-tag-fg: #e08b6f;
+  --md-callout-accent: #e08b6f;
+  --md-table-stripe: #232019;
+
+  --hl-comment: #8a7f6d;
+  --hl-keyword: #e08b6f;
+  --hl-string: #9cc06f;
+  --hl-number: #e0b06f;
+  --hl-title: #c0a0e0;
+  --hl-builtin: #e0b06f;
+  --hl-attr: #8fb3e0;
+  --hl-tag: #9cc06f;
+}
+
+/* Typographic refinements specific to this theme. */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 { letter-spacing: -0.01em; }
+.markdown-body code,
+.markdown-body pre { font-size: 0.82em; }

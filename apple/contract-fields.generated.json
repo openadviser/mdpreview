@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 2,
+  "types": {
+    "ViewState": [
+      "interaction",
+      "surface"
+    ],
+    "HostCapabilities": [
+      "editing",
+      "export",
+      "webToolbar"
+    ],
+    "FlavorProfile": [
+      "gfm",
+      "obsidian",
+      "math",
+      "mermaid",
+      "preset"
+    ],
+    "ThemeSpec": [
+      "id",
+      "customCss"
+    ],
+    "RenderSettings": [
+      "frontmatter",
+      "mathDelimiters"
+    ],
+    "RenderStats": [
+      "renderMs",
+      "bytes",
+      "truncated",
+      "mathCount",
+      "mermaidCount"
+    ],
+    "RenderResult": [
+      "html",
+      "sourceHtml",
+      "needsMermaid",
+      "mermaidTheme",
+      "properties",
+      "stats",
+      "assetRefs"
+    ],
+    "RenderRequest": [
+      "schemaVersion",
+      "markdown",
+      "preRendered",
+      "inputTruncated",
+      "view",
+      "capabilities",
+      "documentRevision",
+      "appearance",
+      "flavorProfile",
+      "theme",
+      "settings",
+      "mermaidTheme",
+      "renderToken",
+      "assetMap"
+    ]
+  },
+  "messages": {
+    "ReadyMessage": [
+      "type",
+      "schemaVersion"
+    ],
+    "RenderedMessage": [
+      "type",
+      "height",
+      "hasMermaid",
+      "durationMs"
+    ],
+    "ErrorMessage": [
+      "type",
+      "stage",
+      "message"
+    ],
+    "OpenURLMessage": [
+      "type",
+      "url"
+    ],
+    "ModeChangedMessage": [
+      "type",
+      "view"
+    ],
+    "EditAppliedMessage": [
+      "type",
+      "editId",
+      "renderToken",
+      "documentRevision",
+      "startLine",
+      "endLine",
+      "text"
+    ],
+    "EditBlockStartedMessage": [
+      "type",
+      "start",
+      "end"
+    ],
+    "EditBlockCancelledMessage": [
+      "type"
+    ],
+    "RequestOpenInAppMessage": [
+      "type"
+    ],
+    "LogMessage": [
+      "type",
+      "level",
+      "message"
+    ]
+  }
+}

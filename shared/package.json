@@ -1,0 +1,49 @@
+{
+  "name": "@mdpreview/core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portable Markdown renderer core for mdpreview (macOS Quick Look).",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/openadviser/mdpreview.git",
+    "directory": "shared"
+  },
+  "bugs": {
+    "url": "https://github.com/openadviser/mdpreview/issues"
+  },
+  "homepage": "https://github.com/openadviser/mdpreview#readme",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run licenses && npm run vendor && node esbuild.config.mjs",
+    "check:licenses": "node scripts/generate-third-party-notices.mjs --check",
+    "licenses": "node scripts/generate-third-party-notices.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "vendor": "node scripts/vendor-assets.mjs",
+    "dev": "npm run build && node dev/serve.mjs"
+  },
+  "dependencies": {
+    "highlight.js": "^11.12.0",
+    "js-yaml": "^4.3.3",
+    "katex": "^0.19.1",
+    "markdown-it": "^14.3.3",
+    "markdown-it-deflist": "^3.0.0",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-mark": "^4.0.0",
+    "markdown-it-task-lists": "^2.1.1"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/markdown-it": "^14.2.0",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "mermaid": "^11.17.2",
+    "typescript": "^5.6.3",
+    "vitest": "^4.1.12"
+  }
+}

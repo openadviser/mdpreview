@@ -1,0 +1,261 @@
+# Use GitHub-hosted runners for all contributions. Finder still needs manual QA.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token is all CI needs.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same ref to save runner minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Bridge contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # The Swift bridge mirror (apple/Shared/BridgeContract.swift) and the
+      # field manifest are GENERATED from shared/src/bridge/host-contract.ts and
+      # committed. Regenerate and fail if the committed copies have drifted, so a
+      # contract change can never silently desync the native side.
+      - name: Contract drift guard (Swift mirror == TS contract)
+        run: |
+          node scripts/gen-contract.mjs
+          if ! git diff --exit-code -- \
+                apple/Shared/BridgeContract.swift \
+                apple/contract-fields.generated.json; then
+            echo "::error::Generated bridge contract is stale. Run 'node scripts/gen-contract.mjs' and commit the result."
+            exit 1
+          fi
+
+  # ────────────────────────────── Shared core (JS/TS) ─────────────────────────
+  js:
+    name: Shared core (JS/TS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: shared
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          # Node major is pinned in the repo-root .nvmrc (shared with release.yml).
+          node-version-file: .nvmrc
+          # Cache the npm download cache, keyed on the lockfile (node modules cache).
+          cache: npm
+          cache-dependency-path: shared/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: Verify bundled third-party licenses
+        run: npm run check:licenses
+
+      # No lint script is configured yet; `--if-present` makes this a clean no-op
+      # until one is added (then it runs automatically — no workflow edit needed).
+      - name: Lint (if configured)
+        run: npm run lint --if-present
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (vitest)
+        run: npm test
+
+      - name: Build web bundle (esbuild)
+        run: npm run build
+
+      # `npm test` above skips the dist smoke suite when dist/web does not exist
+      # yet; run it again against the fresh build and require it.
+      - name: Post-build bundle smoke test
+        env:
+          MDPREVIEW_REQUIRE_DIST: "1"
+        run: npx vitest run test/build/dist-smoke.test.ts
+
+      # shared/assets, shared/themes and THIRD_PARTY_LICENSES.txt are committed
+      # build outputs (vendored from node_modules by `npm run build`). Fail if the
+      # build above changed them, so a dependency bump can never ship stale
+      # vendored assets or license notices.
+      - name: Vendored asset drift guard
+        working-directory: ${{ github.workspace }}
+        run: |
+          drift="$(git status --porcelain -- shared/assets shared/themes shared/THIRD_PARTY_LICENSES.txt)"
+          if [ -n "$drift" ]; then
+            printf '%s\n' "$drift"
+            echo "::error::Vendored assets are stale. Run 'npm ci && npm run build' in shared/ and commit the result."
+            exit 1
+          fi
+
+      - name: Upload web bundle artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: web-bundle
+          path: shared/dist/web
+          if-no-files-found: error
+          retention-days: 7
+
+  # ───────────────────────── macOS app + Quick Look appex ─────────────────────
+  macos:
+    name: macOS build & test (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: shared/package-lock.json
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # The appex embeds shared/dist/web via a post-build phase (embed-bundle.sh),
+      # so the bundle must exist BEFORE xcodebuild runs. Build it on the runner.
+      - name: Build the shared web bundle (appex embeds dist/web)
+        working-directory: shared
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate Xcode project (XcodeGen)
+        working-directory: apple
+        run: xcodegen generate
+
+      - name: Cache DerivedData
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apple/build
+          # Key on the project manifest + all Swift sources; restore-keys give a
+          # warm partial cache across commits.
+          key: deriveddata-${{ matrix.runner }}-${{ hashFiles('apple/project.yml', 'apple/**/*.swift') }}
+          restore-keys: |
+            deriveddata-${{ matrix.runner }}-
+
+      # Build the app (which transitively builds + embeds the appex). Unsigned:
+      # contributors and forks must be able to build without any Apple credentials.
+      - name: Build app + appex (unsigned)
+        run: |
+          xcodebuild \
+            -project apple/mdpreview.xcodeproj \
+            -scheme mdpreview \
+            -configuration Debug \
+            -derivedDataPath apple/build \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      # ContractTests = the Swift⇄JS schema round-trip + pure path/settings logic.
+      # These are headless-safe (no WindowServer needed).
+      # The suite runs in under a minute. Per-test allowances make xcodebuild
+      # stop a hung test (a modal alert, a deadlock) and name it in the log;
+      # the step timeout keeps the log if the runner itself wedges.
+      - name: Run Swift tests (ContractTests)
+        timeout-minutes: 20
+        run: |
+          xcodebuild \
+            -project apple/mdpreview.xcodeproj \
+            -scheme mdpreview \
+            -configuration Debug \
+            -derivedDataPath apple/build \
+            -destination 'platform=macOS' \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 120 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            test
+
+      # Pluginkit registration probe. This asserts the appex *registers* — it does
+      # NOT (and cannot) assert real Quick Look render/enablement on a headless
+      # runner.
+      #
+      # Order: locate the freshly-built .app in DerivedData, ad-hoc sign the
+      # embedded appex with the reduced local entitlements, register it with
+      # pluginkit (`-a`), then hand the .app to selftest.sh via MDPREVIEW_APP.
+      # The build itself stays credential-free and unsigned; this probe-only
+      # signature lets selftest verify the sandbox + WebKit-helper entitlements.
+      # `selftest.sh --ci` hard-asserts only deterministic facts
+      # (the app/appex exist, Resources/web/manifest.json parses, the competing-
+      # extension enumeration runs) and treats "appex not registered" as a
+      # non-fatal INFO/WARN — so the headless job stays GREEN even though real QL
+      # render/enablement cannot be exercised here. Guarded so CI stays valid
+      # before the script lands.
+      - name: Quick Look plugin registration probe
+        run: |
+          APP="apple/build/Build/Products/Debug/MD Preview.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::built app not found at $APP"
+            exit 1
+          fi
+          APPEX="$APP/Contents/PlugIns/PreviewExtension.appex"
+          if [ -d "$APPEX" ]; then
+            # CODE_SIGNING_ALLOWED=NO intentionally strips entitlements from the
+            # build product. Add a probe-only ad-hoc signature using the same
+            # reduced entitlement set as local personal-team smoke tests.
+            codesign --force --sign - \
+              --entitlements apple/PreviewExtension/PreviewExtension-local.entitlements \
+              "$APPEX"
+            codesign --verify --strict --verbose=2 "$APPEX"
+            # Register the built appex so pluginkit can see it. Non-fatal: the
+            # headless runner may refuse registration, which selftest treats as INFO.
+            pluginkit -a "$APPEX" || echo "::notice::pluginkit -a returned non-zero (expected on headless runners)."
+          else
+            echo "::warning::appex not found at $APPEX — selftest will report it."
+          fi
+          if [ -x scripts/selftest.sh ]; then
+            MDPREVIEW_APP="$APP" scripts/selftest.sh --ci
+          else
+            echo "::warning::scripts/selftest.sh not present yet — skipping pluginkit probe."
+          fi
+
+      - name: Coverage note (headless limitation)
+        if: always()
+        run: |
+          {
+            echo "### macOS \`${{ matrix.runner }}\` — coverage note"
+            echo ""
+            echo "Hosted GitHub macOS runners are **headless** (no WindowServer)."
+            echo "This job compiles the app + appex, runs the Swift \`ContractTests\`,"
+            echo "and probes pluginkit registration."
+            echo ""
+            echo "It does **not** assert real Quick Look render or Finder/QL enablement —"
+            echo "that requires a logged-in GUI session and is covered by a self-hosted"
+            echo "GUI runner and/or the manual QA matrix"
+            echo "(docs/reference/quick-look-qa-checklist.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

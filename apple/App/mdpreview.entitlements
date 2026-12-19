@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Companion app is NOT sandboxed (Homebrew / Developer-ID distribution).
+	     It carries ONLY the App Group so the shared SettingsStore container resolves;
+	     no sandbox / broad-read keys. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.openadviser.mdpreview</string>
+	</array>
+</dict>
+</plist>

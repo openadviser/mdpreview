@@ -1,0 +1,48 @@
+# Node / JS
+node_modules/
+shared/dist/
+shared/.vitest/
+*.tsbuildinfo
+npm-debug.log*
+
+# macOS
+.DS_Store
+
+# Local agent and editor state
+# Internal planning notes and review records stay local (not part of the public tree).
+docs/.notes/
+.agents/
+.claude/
+.codex/
+.vscode/
+tmp/
+
+# Xcode (project is generated from Project.swift / project.yml via XcodeGen/Tuist)
+apple/*.xcodeproj/
+apple/DerivedData/
+apple/build/
+apple/build-*/
+**/xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# Build / release artifacts
+build/
+# ...but the renderer's post-build test suite lives in shared/test/build/.
+!shared/test/build/
+dist/
+*.dmg
+*.zip
+
+# Secrets / local env
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+AuthKey_*.p8
+*.keychain
+*.keychain-db
