@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import MarkdownIt from 'markdown-it'
+import MarkdownItParser, { type MarkdownIt } from 'markdown-it'
 import { applyMath, isMathOpen } from '../../src/math/katex-prerender'
 import type { RenderSettings } from '../../src/bridge/host-contract'
 
@@ -7,7 +7,7 @@ const FULL_DELIMITERS = ['$', '$$', '\\(', '\\[', '```math']
 
 function makeMd(delimiters: string[] = FULL_DELIMITERS): MarkdownIt {
   const settings: RenderSettings = { frontmatter: 'hidden', mathDelimiters: delimiters }
-  const md = new MarkdownIt({ html: false, linkify: true, typographer: false })
+  const md = new MarkdownItParser({ html: false, linkify: true, typographer: false })
   applyMath(md, settings)
   return md
 }

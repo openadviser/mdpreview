@@ -6,7 +6,7 @@ All notable user-facing changes will be documented here. The format is based on
 
 ## [Unreleased]
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-19
 
 ### Added
 
@@ -89,9 +89,9 @@ All notable user-facing changes will be documented here. The format is based on
   or vault.
 - The release disk image is signed with the Developer ID certificate before it
   is notarized, so Gatekeeper accepts the disk image itself.
-- Updated bundled third-party dependencies to patched versions, including
-  KaTeX 0.19, Mermaid 11.17, markdown-it 14.3.3, js-yaml 4.3.3, and
-  DOMPurify 3.5.1.
+- Updated the offline renderer to Mermaid 12.4.1, markdown-it 15, js-yaml 5,
+  and highlight.js 11.13. Updated Mermaid's copy of KaTeX to a patched
+  version. Markdown math rendering uses KaTeX 0.19.1.
 
 [Unreleased]: https://github.com/openadviser/mdpreview/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/openadviser/mdpreview/releases/tag/v1.0.0

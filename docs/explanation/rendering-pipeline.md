@@ -55,8 +55,8 @@ image URLs (one per Quick Look preview or document window).
 
 Only a leading block delimited by `---` lines counts as frontmatter. It is
 split off before parsing so that markdown-it never sees it, and it is parsed as
-YAML with the JSON schema. That schema only produces plain JSON types: dates
-stay strings and no custom YAML tags are honoured. Malformed YAML, or YAML that
+YAML with the core schema. Dates stay strings, and the renderer normalizes
+non-finite numbers to null before crossing the bridge. Malformed YAML, or YAML that
 is not a mapping, leaves the document unchanged rather than failing the render.
 
 The split also records the line where the body starts. The source map in stage

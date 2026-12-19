@@ -45,6 +45,20 @@ describe('splitFrontmatter', () => {
     expect(r.body).toBe('body\n')
   })
 
+  it('treats a comment-only block as empty and preserves the line offset', () => {
+    const r = splitFrontmatter('---\n# editor note\n---\nbody\n')
+    expect(r.properties).toEqual({})
+    expect(r.body).toBe('body\n')
+    expect(r.bodyStartLine).toBe(3)
+  })
+
+  it('leaves explicit timestamp tags outside the core schema untouched', () => {
+    const src = '---\ndate: !!timestamp 2026-01-02\n---\nbody\n'
+    const r = splitFrontmatter(src)
+    expect(r.properties).toBeNull()
+    expect(r.body).toBe(src)
+  })
+
   it('is CRLF tolerant', () => {
     const src = '---\r\ntitle: Hi\r\n---\r\nbody\r\n'
     const r = splitFrontmatter(src)
@@ -63,7 +77,7 @@ describe('splitFrontmatter', () => {
 
   it('normalizes unquoted dates into JSON-safe ISO strings (safe schema, no Date objects)', () => {
     const r = splitFrontmatter('---\ndate: 2024-01-02\n---\nbody\n')
-    // The safe JSON_SCHEMA never emits live Date objects; the model is JSON-serializable.
+    // The core schema never emits live Date objects; the model is JSON-serializable.
     expect(r.properties?.date).toBe('2024-01-02')
     expect(() => JSON.stringify(r.properties)).not.toThrow()
   })

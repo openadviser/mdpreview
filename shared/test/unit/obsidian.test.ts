@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import MarkdownIt from 'markdown-it'
+import MarkdownItParser, { type MarkdownIt } from 'markdown-it'
 
 import callouts from '../../src/flavors/obsidian/callouts'
 import highlight from '../../src/flavors/obsidian/highlight'
@@ -11,7 +11,7 @@ import blockref, { transclusionPlaceholder } from '../../src/flavors/obsidian/bl
 type Plugin = (md: MarkdownIt) => void
 
 function mdWith(...plugins: Plugin[]): MarkdownIt {
-  const md = new MarkdownIt({ html: false, linkify: true, typographer: false })
+  const md = new MarkdownItParser({ html: false, linkify: true, typographer: false })
   for (const p of plugins) md.use(p)
   return md
 }

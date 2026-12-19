@@ -19,11 +19,10 @@
  *
  * Pure — no DOM, no window, no network.
  */
-import type MarkdownIt from 'markdown-it'
-import type Token from 'markdown-it/lib/token.mjs'
+import type { Env, MarkdownIt, Token } from 'markdown-it'
 
 /** The env key the pipeline uses to pass the frontmatter line offset. */
-export interface SourceMapEnv {
+export interface SourceMapEnv extends Env {
   sourceLineOffset?: number
 }
 

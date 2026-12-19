@@ -29,8 +29,8 @@ The first line of defence is what the renderer is willing to emit.
 - **Math cannot run code.** KaTeX runs with `trust: false`, bounded macro
   expansion and size limits, and no macros kept between documents.
 - **Diagrams run in strict mode.** Mermaid runs with `securityLevel: 'strict'`.
-- **Frontmatter cannot create objects.** YAML is parsed with the JSON schema,
-  so custom tags are ignored and only plain values come out.
+- **Frontmatter uses plain data.** The YAML core schema rejects custom tags
+  and does not construct dates. Values are normalized before reaching the app.
 - **Work is bounded.** Math, diagrams, frontmatter, highlighting, wikilinks and
   inline images all have size or count caps. Input over a cap degrades to plain
   text or a placeholder; it does not fail the preview or run unbounded.

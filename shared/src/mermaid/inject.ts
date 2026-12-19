@@ -1,6 +1,6 @@
 /**
  * Mermaid injection — the ONLY DOM/webview-only piece of the renderer. The core emits
- * `<pre class="mermaid">…</pre>` placeholders; this runs the vendored Mermaid v11 UMD.
+ * `<pre class="mermaid">…</pre>` placeholders; this runs the vendored Mermaid script.
  * The viewer owns deterministic lazy-loading of `assets/mermaid.min.js` (injects the
  * <script> and awaits it) BEFORE calling this, so `globalThis.mermaid` is present by the
  * time we run (R3).
@@ -13,7 +13,7 @@
  * the document as rendered (R3).
  */
 
-/** Minimal ambient surface of the vendored Mermaid v11 UMD that we actually call. */
+/** Minimal ambient surface of the vendored Mermaid script that we actually call. */
 interface MermaidRunOptions {
   querySelector?: string
   nodes?: ArrayLike<HTMLElement>

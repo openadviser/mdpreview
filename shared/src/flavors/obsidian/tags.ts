@@ -1,5 +1,4 @@
-import type MarkdownIt from 'markdown-it'
-import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
+import type { MarkdownIt, StateInline } from 'markdown-it'
 
 /** Tag body: letters / numbers / underscore / hyphen / slash (nested tags). */
 const TAG_RE = /^#([\p{L}\p{N}_/-]+)/u

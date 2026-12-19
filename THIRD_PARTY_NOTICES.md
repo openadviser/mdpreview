@@ -18,5 +18,5 @@ npm run licenses
 
 CI runs `npm run check:licenses` so dependency changes cannot leave the committed
 inventory stale. The most visible bundled projects include markdown-it, KaTeX,
-highlight.js, js-yaml, Mermaid, and DOMPurify; each remains governed by its own
-license as reproduced in the generated inventory.
+highlight.js, js-yaml, Mermaid, and DOMPurify. The inventory includes Mermaid's own
+third-party notices for code embedded in its browser script.

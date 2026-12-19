@@ -8,7 +8,7 @@
  * tables, strikethrough, linkify — off when GFM is off). Pure — no DOM, no window — so the same
  * instance renders byte-identically in WKWebView (Path A) and JSC (Path B).
  */
-import MarkdownIt from 'markdown-it'
+import MarkdownItParser, { type MarkdownIt } from 'markdown-it'
 import type { FlavorProfile } from '../bridge/host-contract'
 import { applyProfile } from '../flavors/profiles'
 import { escapeHtml } from './sanitize'
@@ -37,7 +37,7 @@ export function createMarkdownIt(
   profile: FlavorProfile,
   highlight: (code: string, lang: string) => string,
 ): MarkdownIt {
-  const md = new MarkdownIt({
+  const md = new MarkdownItParser({
     html: false,
     linkify: true,
     typographer: false,
