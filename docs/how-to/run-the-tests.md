@@ -7,6 +7,29 @@ what you changed.
 It assumes you have cloned the repository and installed the tools listed in
 [Build MD Preview from source](build-from-source.md).
 
+## Run everything
+
+Commit your work, then from the repository root:
+
+```sh
+scripts/verify.sh
+```
+
+The CI jobs call this script. It needs Node.js and
+[ShellCheck](https://www.shellcheck.net), plus Xcode and XcodeGen on macOS, and
+stops at the first failure. On other systems it skips the Swift build and tests
+and says so. To run one part, name it:
+
+| Section | Checks |
+|---|---|
+| `contract` | Drift of the generated Swift bridge mirror |
+| `shell` | ShellCheck warnings and errors in `scripts/*.sh` |
+| `renderer` | Clean install, dependency audit, licenses, typecheck, tests, build, built-bundle test, drift of vendored files |
+| `swift` | Xcode project generation, app build, Swift tests (macOS only, after `renderer`) |
+
+It does not run the [headless extension check](#run-the-headless-extension-check),
+which registers the build with macOS. The sections below run single checks.
+
 ## Run the renderer tests
 
 The renderer tests run in Node.js and need no Xcode or macOS:
@@ -64,11 +87,12 @@ Any output means the vendored assets or license file are stale. Commit the
 rebuilt files.
 
 If you changed `shared/src/bridge/host-contract.ts`, regenerate the Swift
-mirror and check that it is committed:
+mirror, commit it, and check that it is current:
 
 ```sh
 node scripts/gen-contract.mjs
-git diff --exit-code -- apple/Shared/BridgeContract.swift apple/contract-fields.generated.json
+git commit apple/Shared/BridgeContract.swift apple/contract-fields.generated.json
+scripts/verify.sh contract
 ```
 
 See the [renderer bridge contract](../reference/renderer-bridge-contract.md).
@@ -157,10 +181,11 @@ macOS version.
 | Job | Runs on | Checks |
 |---|---|---|
 | Bridge contract | `ubuntu-24.04` | Regenerate the Swift mirror and field manifest and check for drift |
-| Shared core | `ubuntu-24.04` | `npm ci`, `npm audit --audit-level=high`, `check:licenses`, `typecheck`, `npm test`, `npm run build`, the built-bundle test, vendored asset drift |
-| macOS build and test | `macos-15` and `macos-26` | Renderer build, XcodeGen, unsigned app build, Swift tests, headless extension check |
+| Shared core (JS/TS) | `ubuntu-24.04` | ShellCheck, `npm ci`, `npm audit --audit-level=high`, `check:licenses`, `typecheck`, `npm test`, `npm run build`, the built-bundle test, vendored asset drift |
+| macOS build & test | `macos-15` and `macos-26` | Renderer build, XcodeGen, unsigned app build, Swift tests, headless extension check |
 
-All jobs use GitHub-hosted runners and run on pull requests and pushes to
+The jobs call `scripts/verify.sh`; the macOS jobs add the headless extension
+check. All jobs use GitHub-hosted runners and run on pull requests and pushes to
 `main`. Maintainers can also run the suite from **Actions → CI → Run workflow**
 or with `gh workflow run ci.yml --ref main`. No release secrets are needed.
 

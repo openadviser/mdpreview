@@ -108,28 +108,12 @@ git commit -am "Release 1.0.1"
 
 ## 4. Run the preflight checks
 
-Use the Node.js version from `.nvmrc` (for example `nvm use`). From the release
-commit, with no uncommitted changes:
+Use the Node.js version from `.nvmrc` (for example `nvm use`). On a Mac, from the
+release commit, with no uncommitted changes:
 
 ```sh
-cd shared
-npm ci
-npm audit --audit-level=high
-npm run check:licenses
-npm run typecheck
-npm test
-npm run build
-MDPREVIEW_REQUIRE_DIST=1 npx vitest run test/build/dist-smoke.test.ts
-
-cd ../apple
-xcodegen generate
-xcodebuild -project mdpreview.xcodeproj -scheme mdpreview \
-  -configuration Debug -derivedDataPath build \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
-
-cd ..
+scripts/verify.sh
 shellcheck scripts/*.sh
-node scripts/gen-contract.mjs
 git status --porcelain
 ```
 
@@ -155,9 +139,9 @@ Open a pull request and merge it to `main` after CI passes. Wait for the
 post-merge checks on that exact commit, including both macOS jobs.
 
 Before tagging, verify that the bridge contract, renderer and **both macOS
-jobs** passed on the exact commit you intend to tag. A green Linux-only run
-leaves the app and Swift tests unchecked. The release workflow does not run
-the test suites itself.
+jobs** passed on the exact commit you intend to tag. The evidence is the CI run
+for the push to `main`. A green Linux-only run leaves the app and Swift tests
+unchecked. The release workflow does not run the test suites itself.
 
 ## 7. Tag and push
 

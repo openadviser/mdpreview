@@ -1,6 +1,6 @@
 # Scripts
 
-This page describes every tool in `scripts/` and the npm scripts of the renderer package in `shared/`. Run the shell scripts from the repository root. They require macOS.
+This page describes every tool in `scripts/` and the npm scripts of the renderer package in `shared/`. Run the shell scripts from the repository root. They require macOS, except `verify.sh`, which runs anywhere and skips the Swift checks outside macOS.
 
 For tasks that use these tools, see [Build from source](../how-to/build-from-source.md), [Run the tests](../how-to/run-the-tests.md), [Sign and install a local build](../how-to/sign-and-install-a-local-build.md), [Troubleshoot Quick Look](../how-to/troubleshoot-quick-look.md), and [Release a new version](../how-to/release-a-new-version.md).
 
@@ -8,6 +8,7 @@ For tasks that use these tools, see [Build from source](../how-to/build-from-sou
 
 | Script | Purpose | Used by |
 |---|---|---|
+| [`verify.sh`](#verifysh) | Run the checks that define a green tree. | CI, developers |
 | [`selftest.sh`](#selftestsh) | Diagnose Quick Look registration and rendering. | CI (`--ci`), developers, QA |
 | [`dev-reset-quicklook.sh`](#dev-reset-quicklooksh) | Clear Quick Look caches and restart `quicklookd`. | Developers |
 | [`dev-sign-install.sh`](#dev-sign-installsh) | Build, ad-hoc sign, and install a local copy. | Developers |
@@ -22,6 +23,29 @@ For tasks that use these tools, see [Build from source](../how-to/build-from-sou
 Release order: `embed-provisioning-profiles.sh`, `codesign.sh`, `notarize.sh` on the app, `make-dmg.sh`, `codesign.sh --dmg` on the disk image, `notarize.sh` on the disk image.
 
 Unless stated otherwise, a script exits with status 0 on success and a non-zero status on an error. `codesign.sh`, `embed-bundle.sh`, `embed-provisioning-profiles.sh`, `make-dmg.sh`, and `notarize.sh` start their own error messages with `error:` and exit with status 1. `make-appcast.sh` starts its error messages with `make-appcast:`. `dev-sign-install.sh` prints `ERROR:` when the signed extension lacks its entitlements. `selftest.sh` prints `selftest: unknown option:` for an invalid option. `gen-contract.mjs` reports errors as an uncaught exception, so Node prints a stack trace. A missing required environment variable in `embed-provisioning-profiles.sh` or `make-appcast.sh` is reported by the shell as `<VARIABLE>: <message>`. Because the shell scripts run with `set -euo pipefail`, a failing command can also end a script with that command's own non-zero status.
+
+## verify.sh
+
+Runs the checks that the CI jobs share with a local run. See [Run the tests](../how-to/run-the-tests.md#run-everything).
+
+```sh
+scripts/verify.sh [SECTION ...]
+```
+
+| Section | Checks | Needs |
+|---|---|---|
+| `contract` | Runs `gen-contract.mjs` and fails if a generated file differs from the commit or is missing from it. | Node.js |
+| `shell` | `shellcheck --severity=warning scripts/*.sh` | ShellCheck |
+| `renderer` | `npm ci`, audit, licenses, lint if configured, typecheck, tests, build, built-bundle test, drift of the vendored files. Replaces `shared/node_modules` and `shared/dist/web`. | Node.js and npm, network |
+| `swift` | Generates the Xcode project, builds the unsigned Debug app into `apple/build`, and runs the Swift tests. | macOS, Xcode, XcodeGen, and the bundle built by `renderer` |
+
+Without arguments it runs all four sections on macOS and the first three elsewhere, and then reports that `swift` did not run. It checks for missing tools before it starts.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | Every selected section passed. |
+| 2 | Unknown section. |
+| Other | A check failed or a tool is missing. |
 
 ## selftest.sh
 
@@ -155,7 +179,7 @@ node scripts/gen-contract.mjs
 - Compares the field names of each TypeScript type and message with the field list of the Swift mirror. A difference stops the script before it writes anything.
 - Prints `gen-contract: wrote <repository>/apple/Shared/BridgeContract.swift (schemaVersion=2)`, with the absolute path of the output file, then the number of types and messages verified and the absolute path of the field manifest.
 - Exits 1 when `SCHEMA_VERSION` is missing, an interface is missing, or fields differ.
-- CI runs it and fails if `git diff` shows changes to either output file.
+- `verify.sh contract` runs it, locally and in CI, and fails if `git diff` shows changes to either output file.
 
 ## embed-provisioning-profiles.sh
 
