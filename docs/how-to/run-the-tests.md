@@ -15,7 +15,7 @@ Commit your work, then from the repository root:
 scripts/verify.sh
 ```
 
-This is the script that CI runs. It needs Node.js and
+The CI jobs call this script. It needs Node.js and
 [ShellCheck](https://www.shellcheck.net), plus Xcode and XcodeGen on macOS, and
 stops at the first failure. On other systems it skips the Swift build and tests
 and says so. To run one part, name it:

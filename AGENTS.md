@@ -6,7 +6,8 @@ constraints. This page covers how a change is verified, merged, and released.
 ## Verify
 
 `scripts/verify.sh` defines a green tree. Commit your work, then run it before
-you push. CI runs the same script.
+you push. The CI jobs call the same script; the macOS jobs also run a headless
+extension check.
 
 - On macOS it runs everything. On other systems it runs everything except the
   Swift build and tests and says so. Do not claim that a Swift, XcodeGen, or
@@ -22,7 +23,8 @@ Add a new check to `scripts/verify.sh`, not to the workflow YAML.
 
 - Merge to `main` only through a pull request, when all four CI jobs succeeded
   on the current head and the branch is up to date with `main`. A skipped,
-  cancelled, or queued job is not a pass.
+  cancelled, queued, or refused job is not a pass.
+- Check the latest CI run on `main` first. If it is red, merge only the fix.
 - Before you merge a consequential change (security boundary, bridge contract,
   entitlements, signing, release tooling), get a read-only review of the actual
   diff from an independent reviewer. If an AI model wrote the change, use one
@@ -42,7 +44,6 @@ Add a new check to `scripts/verify.sh`, not to the workflow YAML.
 ## Release
 
 - The release evidence is the CI run for the push to `main`, on the exact commit
-  to be tagged, with all four jobs green. If a later merge cancelled that run,
-  re-run it or release the later commit.
+  to be tagged, with all four jobs green.
 - A `v*` tag starts signing and publication. Only a maintainer pushes one,
   following [Release a new version](docs/how-to/release-a-new-version.md).

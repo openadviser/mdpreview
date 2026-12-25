@@ -44,7 +44,7 @@ data flow and trust boundaries. The full documentation index is
 
 ## Verify your change
 
-Commit your work, then run the checks that CI runs:
+Commit your work, then run the script that the CI jobs call:
 
 ```sh
 scripts/verify.sh

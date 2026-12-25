@@ -26,7 +26,7 @@ Unless stated otherwise, a script exits with status 0 on success and a non-zero 
 
 ## verify.sh
 
-Runs the checks that CI runs. See [Run the tests](../how-to/run-the-tests.md#run-everything).
+Runs the checks that the CI jobs share with a local run. See [Run the tests](../how-to/run-the-tests.md#run-everything).
 
 ```sh
 scripts/verify.sh [SECTION ...]
@@ -34,7 +34,7 @@ scripts/verify.sh [SECTION ...]
 
 | Section | Checks | Needs |
 |---|---|---|
-| `contract` | Runs `gen-contract.mjs` and fails if a generated file differs from Git. | Node.js |
+| `contract` | Runs `gen-contract.mjs` and fails if a generated file differs from the commit or is missing from it. | Node.js |
 | `shell` | `shellcheck --severity=warning scripts/*.sh` | ShellCheck |
 | `renderer` | `npm ci`, audit, licenses, lint if configured, typecheck, tests, build, built-bundle test, drift of the vendored files. Replaces `shared/node_modules` and `shared/dist/web`. | Node.js and npm, network |
 | `swift` | Generates the Xcode project, builds the unsigned Debug app into `apple/build`, and runs the Swift tests. | macOS, Xcode, XcodeGen, and the bundle built by `renderer` |

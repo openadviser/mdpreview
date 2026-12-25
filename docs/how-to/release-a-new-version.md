@@ -140,9 +140,8 @@ post-merge checks on that exact commit, including both macOS jobs.
 
 Before tagging, verify that the bridge contract, renderer and **both macOS
 jobs** passed on the exact commit you intend to tag. The evidence is the CI run
-for the push to `main`. If a later merge cancelled it, re-run it or release the
-later commit. A green Linux-only run leaves the app and Swift tests unchecked.
-The release workflow does not run the test suites itself.
+for the push to `main`. A green Linux-only run leaves the app and Swift tests
+unchecked. The release workflow does not run the test suites itself.
 
 ## 7. Tag and push
 

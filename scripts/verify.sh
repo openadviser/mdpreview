@@ -18,6 +18,8 @@
 # Compatible with the bash 3.2 that macOS ships.
 set -euo pipefail
 
+# An exported CDPATH could send `cd shared` to another checkout.
+unset CDPATH
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
@@ -67,12 +69,25 @@ check_tools() {
   esac
 }
 
+# Fail with MESSAGE if any PATH differs from the commit, or is not in it.
+check_drift() {
+  local title=$1 message=$2 drift
+  shift 2
+  echo
+  echo "==> $title"
+  drift="$(git status --porcelain -- "$@")"
+  if [ -n "$drift" ]; then
+    printf '%s\n' "$drift"
+    git --no-pager diff --stat HEAD -- "$@"
+    fail "$message"
+  fi
+}
+
 verify_contract() {
   step "Regenerate the bridge contract" node scripts/gen-contract.mjs
-  step "Bridge contract drift" git --no-pager diff --exit-code -- \
-    apple/Shared/BridgeContract.swift \
-    apple/contract-fields.generated.json \
-    || fail "Generated bridge contract is stale. Run 'node scripts/gen-contract.mjs' and commit the result."
+  check_drift "Bridge contract drift" \
+    "Generated bridge contract is stale. Run 'node scripts/gen-contract.mjs' and commit the result." \
+    apple/Shared/BridgeContract.swift apple/contract-fields.generated.json
 }
 
 verify_shell() {
@@ -81,7 +96,6 @@ verify_shell() {
 }
 
 verify_renderer() {
-  local drift
   cd shared
   step "Install dependencies" npm ci
   step "Audit dependencies" npm audit --audit-level=high
@@ -101,13 +115,9 @@ verify_renderer() {
   cd ..
 
   # Committed build outputs, vendored from node_modules by `npm run build`.
-  echo
-  echo "==> Vendored asset drift"
-  drift="$(git status --porcelain -- shared/assets shared/themes shared/THIRD_PARTY_LICENSES.txt)"
-  if [ -n "$drift" ]; then
-    printf '%s\n' "$drift"
-    fail "Vendored assets are stale. Run 'npm ci && npm run build' in shared/ and commit the result."
-  fi
+  check_drift "Vendored asset drift" \
+    "Vendored assets are stale. Run 'npm ci && npm run build' in shared/ and commit the result." \
+    shared/assets shared/themes shared/THIRD_PARTY_LICENSES.txt
 }
 
 verify_swift() {
