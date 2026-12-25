@@ -42,6 +42,18 @@ See [docs/explanation/architecture.md](docs/explanation/architecture.md) for the
 data flow and trust boundaries. The full documentation index is
 [docs/README.md](docs/README.md).
 
+## Verify your change
+
+Commit your work, then run the checks that CI runs:
+
+```sh
+scripts/verify.sh
+```
+
+It needs [ShellCheck](https://www.shellcheck.net) in addition to the
+prerequisites above. Outside macOS it skips the Swift checks, which the macOS CI
+jobs run on your pull request. The sections below show the individual steps.
+
 ## Renderer workflow
 
 ```sh
@@ -112,7 +124,7 @@ The full test matrix and manual Finder coverage are documented in
 
 - [ ] The change is focused and explained.
 - [ ] Relevant tests were added or updated.
-- [ ] `npm run typecheck`, `npm test`, and applicable Swift tests pass.
+- [ ] `scripts/verify.sh` and applicable Swift tests pass.
 - [ ] Generated bridge and license artifacts are current.
 - [ ] User-facing or contributor documentation is updated.
 - [ ] No secrets, private paths, signing material, or unrelated build artifacts

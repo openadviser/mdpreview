@@ -77,6 +77,8 @@ jobs:
     name: Build · sign · notarize · distribute
     environment: release
     runs-on: macos-15
+    # Two notarization waits of up to 30 minutes each, plus build and packaging.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -16,6 +16,8 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The checks live in scripts/verify.sh, so a local run and CI cannot drift apart.
+# Branch protection requires these four jobs by their exact names.
 jobs:
   contract:
     name: Bridge contract
@@ -36,23 +38,13 @@ jobs:
       # committed. Regenerate and fail if the committed copies have drifted, so a
       # contract change can never silently desync the native side.
       - name: Contract drift guard (Swift mirror == TS contract)
-        run: |
-          node scripts/gen-contract.mjs
-          if ! git diff --exit-code -- \
-                apple/Shared/BridgeContract.swift \
-                apple/contract-fields.generated.json; then
-            echo "::error::Generated bridge contract is stale. Run 'node scripts/gen-contract.mjs' and commit the result."
-            exit 1
-          fi
+        run: scripts/verify.sh contract
 
   # ────────────────────────────── Shared core (JS/TS) ─────────────────────────
   js:
     name: Shared core (JS/TS)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: shared
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,57 +58,14 @@ jobs:
           cache: npm
           cache-dependency-path: shared/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      # ShellCheck is preinstalled on the GitHub-hosted Ubuntu image.
+      - name: Lint shell scripts
+        run: scripts/verify.sh shell
 
-      - name: Audit dependencies
-        run: npm audit --audit-level=high
-
-      - name: Verify bundled third-party licenses
-        run: npm run check:licenses
-
-      # No lint script is configured yet; `--if-present` makes this a clean no-op
-      # until one is added (then it runs automatically — no workflow edit needed).
-      - name: Lint (if configured)
-        run: npm run lint --if-present
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests (vitest)
-        run: npm test
-
-      - name: Build web bundle (esbuild)
-        run: npm run build
-
-      # `npm test` above skips the dist smoke suite when dist/web does not exist
-      # yet; run it again against the fresh build and require it.
-      - name: Post-build bundle smoke test
-        env:
-          MDPREVIEW_REQUIRE_DIST: "1"
-        run: npx vitest run test/build/dist-smoke.test.ts
-
-      # shared/assets, shared/themes and THIRD_PARTY_LICENSES.txt are committed
-      # build outputs (vendored from node_modules by `npm run build`). Fail if the
-      # build above changed them, so a dependency bump can never ship stale
-      # vendored assets or license notices.
-      - name: Vendored asset drift guard
-        working-directory: ${{ github.workspace }}
-        run: |
-          drift="$(git status --porcelain -- shared/assets shared/themes shared/THIRD_PARTY_LICENSES.txt)"
-          if [ -n "$drift" ]; then
-            printf '%s\n' "$drift"
-            echo "::error::Vendored assets are stale. Run 'npm ci && npm run build' in shared/ and commit the result."
-            exit 1
-          fi
-
-      - name: Upload web bundle artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-bundle
-          path: shared/dist/web
-          if-no-files-found: error
-          retention-days: 7
+      # Clean install, audit, licenses, lint, typecheck, unit tests, build, the
+      # built-bundle test, and drift of the committed build outputs.
+      - name: Verify the renderer
+        run: scripts/verify.sh renderer
 
   # ───────────────────────── macOS app + Quick Look appex ─────────────────────
   macos:
@@ -188,18 +137,7 @@ jobs:
       # the step timeout keeps the log if the runner itself wedges.
       - name: Run Swift tests (ContractTests)
         timeout-minutes: 20
-        run: |
-          xcodebuild \
-            -project apple/mdpreview.xcodeproj \
-            -scheme mdpreview \
-            -configuration Debug \
-            -derivedDataPath apple/build \
-            -destination 'platform=macOS' \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 120 \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            test
+        run: scripts/verify.sh swift
 
       # Pluginkit registration probe. This asserts the appex *registers* — it does
       # NOT (and cannot) assert real Quick Look render/enablement on a headless
