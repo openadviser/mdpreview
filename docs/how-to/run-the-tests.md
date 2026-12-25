@@ -87,11 +87,12 @@ Any output means the vendored assets or license file are stale. Commit the
 rebuilt files.
 
 If you changed `shared/src/bridge/host-contract.ts`, regenerate the Swift
-mirror and check that it is committed:
+mirror, commit it, and check that it is current:
 
 ```sh
 node scripts/gen-contract.mjs
-git diff --exit-code -- apple/Shared/BridgeContract.swift apple/contract-fields.generated.json
+git commit apple/Shared/BridgeContract.swift apple/contract-fields.generated.json
+scripts/verify.sh contract
 ```
 
 See the [renderer bridge contract](../reference/renderer-bridge-contract.md).

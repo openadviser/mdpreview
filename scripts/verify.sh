@@ -75,7 +75,7 @@ check_drift() {
   shift 2
   echo
   echo "==> $title"
-  drift="$(git status --porcelain -- "$@")"
+  drift="$(git status --porcelain --untracked-files=all -- "$@")"
   if [ -n "$drift" ]; then
     printf '%s\n' "$drift"
     git --no-pager diff --stat HEAD -- "$@"
@@ -84,6 +84,11 @@ check_drift() {
 }
 
 verify_contract() {
+  local file
+  for file in apple/Shared/BridgeContract.swift apple/contract-fields.generated.json; do
+    git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 \
+      || fail "$file is not committed. Run 'node scripts/gen-contract.mjs' and commit the result."
+  done
   step "Regenerate the bridge contract" node scripts/gen-contract.mjs
   check_drift "Bridge contract drift" \
     "Generated bridge contract is stale. Run 'node scripts/gen-contract.mjs' and commit the result." \
